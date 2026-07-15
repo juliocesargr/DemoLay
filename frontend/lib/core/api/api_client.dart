@@ -1,0 +1,438 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../models/models.dart';
+import 'api_exception.dart';
+
+/// Cliente HTTP para a API do Conecta DeMolay.
+///
+/// Por padrão aponta para o backend local (`http://127.0.0.1:8000`). Para
+/// apontar para um servidor de produção, compile com:
+///   flutter build web --dart-define=API_BASE_URL=https://sua-api.com/api/v1
+class ApiClient {
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://127.0.0.1:8000/api/v1',
+  );
+
+  Map<String, String> _authHeaders(String token) => {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      };
+
+  /// [login] aceita e-mail ou apelido (nickname) cadastrado do usuário.
+  Future<Map<String, dynamic>> login(String login, String senha) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/login'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'login': login, 'senha': senha}),
+    );
+    return _decodeObject(response);
+  }
+
+  Future<Usuario> getMe(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/auth/me'),
+      headers: _authHeaders(token),
+    );
+    return Usuario.fromJson(_decodeObject(response));
+  }
+
+  Future<List<Usuario>> getUsers(String token, {String? capituloId}) async {
+    final uri = Uri.parse('$baseUrl/users').replace(
+      queryParameters: capituloId != null ? {'capitulo_id': capituloId} : null,
+    );
+    final response = await http.get(uri, headers: _authHeaders(token));
+    return _decodeList(response).map((e) => Usuario.fromJson(e)).toList();
+  }
+
+  /// Retorna o capítulo do usuário logado. Administradores sem capítulo
+  /// fixo podem passar [capituloId] para consultar um capítulo específico.
+  Future<Capitulo> getChapter(String token, {String? capituloId}) async {
+    final uri = Uri.parse('$baseUrl/chapter').replace(
+      queryParameters: capituloId != null ? {'capitulo_id': capituloId} : null,
+    );
+    final response = await http.get(uri, headers: _authHeaders(token));
+    return Capitulo.fromJson(_decodeObject(response));
+  }
+
+  Future<Capitulo> updateChapter(
+    String token,
+    String capituloId, {
+    required String nome,
+    required int numero,
+    required String cidade,
+    required String estado,
+    String? historia,
+    String? contatos,
+  }) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/chapters/$capituloId'),
+      headers: _authHeaders(token),
+      body: jsonEncode({
+        'nome': nome,
+        'numero': numero,
+        'cidade': cidade,
+        'estado': estado,
+        'historia': ?historia,
+        'contatos': ?contatos,
+      }),
+    );
+    return Capitulo.fromJson(_decodeObject(response));
+  }
+
+  /// Cadastro de novo usuário: restrito a quem tem perfil_acesso == 'admin'
+  /// no backend. É o administrador quem atribui o perfil de cada membro.
+  Future<Usuario> createUser(
+    String token, {
+    required String nome,
+    required String email,
+    String? nickname,
+    required String senha,
+    required String perfilAcesso,
+    String? capituloId,
+    String? cargo,
+    String? cidade,
+    String? estado,
+    String? cidDemolay,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/users'),
+      headers: _authHeaders(token),
+      body: jsonEncode({
+        'nome': nome,
+        'email': email,
+        'nickname': ?nickname,
+        'senha': senha,
+        'perfil_acesso': perfilAcesso,
+        'capitulo_id': ?capituloId,
+        'cargo': ?cargo,
+        'cidade': ?cidade,
+        'estado': ?estado,
+        'cid_demolay': ?cidDemolay,
+      }),
+    );
+    return Usuario.fromJson(_decodeObject(response));
+  }
+
+  Future<List<Capitulo>> listChapters(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/chapters'),
+      headers: _authHeaders(token),
+    );
+    return _decodeList(response).map((e) => Capitulo.fromJson(e)).toList();
+  }
+
+  Future<Capitulo> createChapter(
+    String token, {
+    required String nome,
+    required int numero,
+    required String cidade,
+    required String estado,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/chapters'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'nome': nome, 'numero': numero, 'cidade': cidade, 'estado': estado}),
+    );
+    return Capitulo.fromJson(_decodeObject(response));
+  }
+
+  Future<List<Mensalidade>> getDues(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/dues'),
+      headers: _authHeaders(token),
+    );
+    return _decodeList(response).map((e) => Mensalidade.fromJson(e)).toList();
+  }
+
+  Future<List<Aviso>> getAnnouncements(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/announcements'),
+      headers: _authHeaders(token),
+    );
+    return _decodeList(response).map((e) => Aviso.fromJson(e)).toList();
+  }
+
+  // ---------------------------------------------------------------------
+  // Rolê DeMolay (feed social)
+  // ---------------------------------------------------------------------
+
+  Future<List<SocialPost>> getSocialPosts(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/social/posts'),
+      headers: _authHeaders(token),
+    );
+    return _decodeList(response).map((e) => SocialPost.fromJson(e)).toList();
+  }
+
+  Future<SocialPost> createPost(
+    String token,
+    String conteudo, {
+    String? imagemUrl,
+    String? eventoId,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/social/posts'),
+      headers: _authHeaders(token),
+      body: jsonEncode({
+        'conteudo': conteudo,
+        if (imagemUrl != null && imagemUrl.isNotEmpty) 'imagem_url': imagemUrl,
+        'evento_id': ?eventoId,
+      }),
+    );
+    return SocialPost.fromJson(_decodeObject(response));
+  }
+
+  Future<LikeToggleResult> toggleLike(String token, String postId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/social/posts/$postId/like'),
+      headers: _authHeaders(token),
+    );
+    final data = _decodeObject(response);
+    return LikeToggleResult(
+      curtidasCount: data['curtidas_count'] as int,
+      curtidoPorMim: data['curtido_por_mim'] as bool,
+    );
+  }
+
+  Future<List<Comentario>> getComments(String token, String postId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/social/posts/$postId/comments'),
+      headers: _authHeaders(token),
+    );
+    return _decodeList(response).map((e) => Comentario.fromJson(e)).toList();
+  }
+
+  Future<Comentario> createComment(String token, String postId, String conteudo) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/social/posts/$postId/comments'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'conteudo': conteudo}),
+    );
+    return Comentario.fromJson(_decodeObject(response));
+  }
+
+  Future<List<Usuario>> searchUsers(String token, String query) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/social/users/search?q=${Uri.encodeQueryComponent(query)}'),
+      headers: _authHeaders(token),
+    );
+    return _decodeList(response).map((e) => Usuario.fromJson(e)).toList();
+  }
+
+  // ---------------------------------------------------------------------
+  // Agenda de Eventos
+  // ---------------------------------------------------------------------
+
+  Future<List<Evento>> getEvents(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/events'),
+      headers: _authHeaders(token),
+    );
+    return _decodeList(response).map((e) => Evento.fromJson(e)).toList();
+  }
+
+  /// Eventos criados pelo próprio usuário, em qualquer status (para
+  /// acompanhar se foram aprovados/rejeitados pelo Mestre Conselheiro).
+  Future<List<Evento>> getMyEvents(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/events/mine'),
+      headers: _authHeaders(token),
+    );
+    return _decodeList(response).map((e) => Evento.fromJson(e)).toList();
+  }
+
+  /// Fila de aprovação: só acessível para Mestre Conselheiro/admin.
+  Future<List<Evento>> getPendingEvents(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/events/pending'),
+      headers: _authHeaders(token),
+    );
+    return _decodeList(response).map((e) => Evento.fromJson(e)).toList();
+  }
+
+  Future<Evento> approveEvent(String token, String eventId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/events/$eventId/approve'),
+      headers: _authHeaders(token),
+    );
+    return Evento.fromJson(_decodeObject(response));
+  }
+
+  Future<Evento> rejectEvent(String token, String eventId, {String? motivo}) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/events/$eventId/reject'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'motivo': ?motivo}),
+    );
+    return Evento.fromJson(_decodeObject(response));
+  }
+
+  Future<Evento> createEvent(
+    String token, {
+    required String titulo,
+    required String descricao,
+    required DateTime data,
+    required String hora,
+    required String local,
+    required String tipo,
+    required String organizadorId,
+    int? limiteParticipantes,
+  }) async {
+    final dataStr =
+        '${data.year.toString().padLeft(4, '0')}-${data.month.toString().padLeft(2, '0')}-${data.day.toString().padLeft(2, '0')}';
+    final response = await http.post(
+      Uri.parse('$baseUrl/events'),
+      headers: _authHeaders(token),
+      body: jsonEncode({
+        'titulo': titulo,
+        'descricao': descricao,
+        'data': dataStr,
+        'hora': hora,
+        'local': local,
+        'tipo': tipo,
+        'organizador_id': organizadorId,
+        'limite_participantes': ?limiteParticipantes,
+      }),
+    );
+    return Evento.fromJson(_decodeObject(response));
+  }
+
+  Future<SocialPost> publishEventToFeed(String token, String eventId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/events/$eventId/publish'),
+      headers: _authHeaders(token),
+    );
+    return SocialPost.fromJson(_decodeObject(response));
+  }
+
+  // ---------------------------------------------------------------------
+  // Financeiro
+  // ---------------------------------------------------------------------
+
+  Future<List<LancamentoFinanceiro>> getFinanceEntries(
+    String token, {
+    String? capituloId,
+    String? tipo,
+    String? categoria,
+    String? status,
+    String? eventoId,
+  }) async {
+    final params = <String, String>{
+      'capitulo_id': ?capituloId,
+      'tipo': ?tipo,
+      'categoria': ?categoria,
+      'status_': ?status,
+      'evento_id': ?eventoId,
+    };
+    final uri = Uri.parse('$baseUrl/finance/entries').replace(queryParameters: params.isEmpty ? null : params);
+    final response = await http.get(uri, headers: _authHeaders(token));
+    return _decodeList(response).map((e) => LancamentoFinanceiro.fromJson(e)).toList();
+  }
+
+  Future<FinanceSummary> getFinanceSummary(String token, {String? capituloId}) async {
+    final uri = Uri.parse('$baseUrl/finance/summary').replace(
+      queryParameters: capituloId != null ? {'capitulo_id': capituloId} : null,
+    );
+    final response = await http.get(uri, headers: _authHeaders(token));
+    return FinanceSummary.fromJson(_decodeObject(response));
+  }
+
+  Future<LancamentoFinanceiro> createFinanceEntry(
+    String token, {
+    required String tipo,
+    required String categoria,
+    required String descricao,
+    required double valor,
+    required DateTime dataVencimento,
+    String? capituloId,
+    String? eventoId,
+    String? comprovanteUrl,
+  }) async {
+    final dataStr =
+        '${dataVencimento.year.toString().padLeft(4, '0')}-${dataVencimento.month.toString().padLeft(2, '0')}-${dataVencimento.day.toString().padLeft(2, '0')}';
+    final uri = Uri.parse('$baseUrl/finance/entries').replace(
+      queryParameters: capituloId != null ? {'capitulo_id': capituloId} : null,
+    );
+    final response = await http.post(
+      uri,
+      headers: _authHeaders(token),
+      body: jsonEncode({
+        'tipo': tipo,
+        'categoria': categoria,
+        'descricao': descricao,
+        'valor': valor,
+        'data_vencimento': dataStr,
+        'evento_id': ?eventoId,
+        if (comprovanteUrl != null && comprovanteUrl.isNotEmpty) 'comprovante_url': comprovanteUrl,
+      }),
+    );
+    return LancamentoFinanceiro.fromJson(_decodeObject(response));
+  }
+
+  Future<LancamentoFinanceiro> updateFinanceEntryStatus(
+    String token,
+    String entryId,
+    String status,
+  ) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/finance/entries/$entryId'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'status': status}),
+    );
+    return LancamentoFinanceiro.fromJson(_decodeObject(response));
+  }
+
+  Future<void> deleteFinanceEntry(String token, String entryId) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/finance/entries/$entryId'),
+      headers: _authHeaders(token),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _errorFor(response);
+    }
+  }
+
+  /// URL do PDF do recibo. O token vai como query param porque este link é
+  /// aberto diretamente no navegador (não dá pra anexar header nesse caso).
+  String receiptUrl(String token, String entryId) {
+    return '$baseUrl/finance/entries/$entryId/receipt?access_token=$token';
+  }
+
+  Map<String, dynamic> _decodeObject(http.Response response) {
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    }
+    throw _errorFor(response);
+  }
+
+  List<Map<String, dynamic>> _decodeList(http.Response response) {
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(utf8.decode(response.bodyBytes)) as List;
+      return data.cast<Map<String, dynamic>>();
+    }
+    throw _errorFor(response);
+  }
+
+  ApiException _errorFor(http.Response response) {
+    String message = 'Erro ao comunicar com o servidor (${response.statusCode})';
+    try {
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      if (body is Map && body['detail'] != null) {
+        message = body['detail'].toString();
+      }
+    } catch (_) {
+      // Mantém a mensagem genérica se o corpo não for JSON válido.
+    }
+    return ApiException(message, statusCode: response.statusCode);
+  }
+}
+
+class LikeToggleResult {
+  final int curtidasCount;
+  final bool curtidoPorMim;
+
+  LikeToggleResult({required this.curtidasCount, required this.curtidoPorMim});
+}

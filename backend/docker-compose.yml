@@ -1,0 +1,23 @@
+# Postgres local para desenvolvimento/teste.
+#
+# Uso:
+#   docker compose up -d
+#   copie DATABASE_URL abaixo para o seu .env
+#   python -m app.db.bootstrap   (ou app.db.seed, para dados fictícios)
+#
+# DATABASE_URL=postgresql+psycopg://demolay:demolay@localhost:5432/demolay
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: demolay
+      POSTGRES_PASSWORD: demolay
+      POSTGRES_DB: demolay
+    ports:
+      - "5432:5432"
+    volumes:
+      - demolay_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  demolay_postgres_data:

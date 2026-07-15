@@ -1,0 +1,283 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/api/api_client.dart';
+import '../../core/models/models.dart';
+import '../../core/session/auth_session.dart';
+import '../../core/widgets/error_state.dart';
+import 'comments_sheet.dart';
+import 'compose_post_sheet.dart';
+import 'mention_text_field.dart';
+
+class FeedScreen extends StatefulWidget {
+  const FeedScreen({super.key});
+
+  @override
+  State<FeedScreen> createState() => _FeedScreenState();
+}
+
+class _FeedData {
+  final List<SocialPost> posts;
+  final List<Aviso> avisos;
+
+  _FeedData(this.posts, this.avisos);
+}
+
+class _FeedScreenState extends State<FeedScreen> {
+  final ApiClient _api = ApiClient();
+  late Future<_FeedData> _feedFuture;
+  List<SocialPost>? _posts;
+
+  @override
+  void initState() {
+    super.initState();
+    _feedFuture = _loadFeed();
+  }
+
+  Future<_FeedData> _loadFeed() async {
+    final token = AuthSession.instance.token!;
+    final results = await Future.wait([
+      _api.getSocialPosts(token),
+      _api.getAnnouncements(token),
+    ]);
+    final data = _FeedData(results[0] as List<SocialPost>, results[1] as List<Aviso>);
+    _posts = data.posts;
+    return data;
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _feedFuture = _loadFeed());
+    await _feedFuture;
+  }
+
+  Future<void> _openComposer() async {
+    final created = await showComposePostSheet(context);
+    if (created != null) {
+      await _refresh();
+    }
+  }
+
+  Future<void> _toggleLike(SocialPost post) async {
+    final index = _posts?.indexWhere((p) => p.id == post.id) ?? -1;
+    if (index == -1 || _posts == null) return;
+
+    // Atualização otimista para resposta instantânea na UI.
+    final previous = _posts![index];
+    setState(() {
+      _posts![index] = previous.copyWith(
+        curtidoPorMim: !previous.curtidoPorMim,
+        curtidasCount: previous.curtidasCount + (previous.curtidoPorMim ? -1 : 1),
+      );
+    });
+
+    try {
+      final result = await _api.toggleLike(AuthSession.instance.token!, post.id);
+      setState(() {
+        _posts![index] = _posts![index].copyWith(
+          curtidasCount: result.curtidasCount,
+          curtidoPorMim: result.curtidoPorMim,
+        );
+      });
+    } catch (e) {
+      setState(() => _posts![index] = previous);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro ao curtir: $e')));
+      }
+    }
+  }
+
+  void _openComments(SocialPost post) {
+    showCommentsSheet(context, post, () {
+      final index = _posts?.indexWhere((p) => p.id == post.id) ?? -1;
+      if (index == -1 || _posts == null) return;
+      setState(() {
+        _posts![index] = _posts![index].copyWith(
+          comentariosCount: _posts![index].comentariosCount + 1,
+        );
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      floatingActionButton: FloatingActionButton(
+        onPressed: _openComposer,
+        tooltip: 'Nova publicação',
+        child: const Icon(Icons.add),
+      ),
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: FutureBuilder<_FeedData>(
+          future: _feedFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return ErrorState(error: snapshot.error!, onRetry: _refresh);
+            }
+            final posts = _posts ?? snapshot.data!.posts;
+            final avisos = snapshot.data!.avisos;
+            return CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: _buildNoticesCarousel(context, avisos),
+                ),
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) => _buildPostCard(context, posts[index]),
+                    childCount: posts.length,
+                  ),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 80)),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoticesCarousel(BuildContext context, List<Aviso> avisos) {
+    if (avisos.isEmpty) return const SizedBox.shrink();
+    return Container(
+      height: 120,
+      margin: const EdgeInsets.only(top: 8.0, bottom: 8.0),
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        itemCount: avisos.length,
+        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+        itemBuilder: (context, index) {
+          final aviso = avisos[index];
+          return Container(
+            width: 280,
+            margin: const EdgeInsets.only(right: 12.0),
+            padding: const EdgeInsets.all(12.0),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(12.0),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.campaign, color: Theme.of(context).colorScheme.primary, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Aviso',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Theme.of(context).colorScheme.primary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  aviso.titulo,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  aviso.conteudo,
+                  style: Theme.of(context).textTheme.bodySmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildPostCard(BuildContext context, SocialPost post) {
+    final DateFormat formatter = DateFormat('dd/MM/yyyy HH:mm');
+
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundImage:
+                      post.autor.fotoUrl != null ? NetworkImage(post.autor.fotoUrl!) : null,
+                  child: post.autor.fotoUrl == null ? const Icon(Icons.person) : null,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        post.autor.nome,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        '${post.autor.cargo ?? post.autor.tipoContaDescricao} • ${formatter.format(post.dataPublicacao)}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                if (post.eventoId != null)
+                  Icon(Icons.event, size: 18, color: Theme.of(context).colorScheme.primary),
+              ],
+            ),
+            const SizedBox(height: 12),
+            MentionRichText(text: post.conteudo),
+            if (post.imagemUrl != null) ...[
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8.0),
+                child: Image.network(
+                  post.imagemUrl!,
+                  width: double.infinity,
+                  height: 200,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    height: 200,
+                    color: Colors.grey[300],
+                    child: const Icon(Icons.image_not_supported, size: 50),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            const Divider(),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                TextButton.icon(
+                  onPressed: () => _toggleLike(post),
+                  style: TextButton.styleFrom(
+                    foregroundColor:
+                        post.curtidoPorMim ? Theme.of(context).colorScheme.primary : null,
+                  ),
+                  icon: Icon(post.curtidoPorMim ? Icons.thumb_up_alt : Icons.thumb_up_alt_outlined),
+                  label: Text('${post.curtidasCount}'),
+                ),
+                TextButton.icon(
+                  onPressed: () => _openComments(post),
+                  icon: const Icon(Icons.comment_outlined),
+                  label: Text('${post.comentariosCount}'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

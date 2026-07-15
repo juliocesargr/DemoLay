@@ -1,0 +1,512 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/api/api_client.dart';
+import '../../core/models/models.dart';
+import '../../core/session/auth_session.dart';
+import '../../core/widgets/error_state.dart';
+import 'create_finance_entry_dialog.dart';
+
+class FinanceiroScreen extends StatefulWidget {
+  const FinanceiroScreen({super.key});
+
+  @override
+  State<FinanceiroScreen> createState() => _FinanceiroScreenState();
+}
+
+class _FinanceiroScreenState extends State<FinanceiroScreen> with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        TabBar(
+          controller: _tabController,
+          tabs: const [
+            Tab(text: 'Lançamentos'),
+            Tab(text: 'Minhas Mensalidades'),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: _tabController,
+            children: const [
+              _LancamentosTab(),
+              _MensalidadesTab(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Aba de lançamentos (receitas/despesas do capítulo)
+// ---------------------------------------------------------------------------
+
+class _LancamentosTab extends StatefulWidget {
+  const _LancamentosTab();
+
+  @override
+  State<_LancamentosTab> createState() => _LancamentosTabState();
+}
+
+class _FinanceData {
+  final List<LancamentoFinanceiro> entries;
+  final FinanceSummary summary;
+  final List<Evento> eventos;
+  final List<Capitulo> capitulos;
+
+  _FinanceData(this.entries, this.summary, this.eventos, this.capitulos);
+}
+
+class _LancamentosTabState extends State<_LancamentosTab> {
+  final ApiClient _api = ApiClient();
+  late Future<_FinanceData> _future;
+
+  String? _filtroTipo;
+  String? _filtroStatus;
+
+  /// Não nulo para membros/mestres (o próprio capítulo). Para admins sem
+  /// capítulo fixo, começa nulo e é preenchido com o primeiro capítulo da
+  /// lista assim que ela carrega, com um seletor para trocar.
+  String? _capituloId;
+  bool get _isAdminSemCapitulo => AuthSession.instance.currentUser?.capituloId == null;
+
+  @override
+  void initState() {
+    super.initState();
+    _capituloId = AuthSession.instance.currentUser?.capituloId;
+    _future = _load();
+  }
+
+  Future<_FinanceData> _load() async {
+    final token = AuthSession.instance.token!;
+    final capitulos = _isAdminSemCapitulo ? await _api.listChapters(token) : const <Capitulo>[];
+    if (_isAdminSemCapitulo && _capituloId == null && capitulos.isNotEmpty) {
+      _capituloId = capitulos.first.id;
+    }
+
+    if (_capituloId == null) {
+      // Admin sem nenhum capítulo cadastrado ainda: não há o que buscar.
+      return _FinanceData(
+        const [],
+        FinanceSummary(totalReceitas: 0, totalDespesas: 0, saldo: 0, totalAPagar: 0, totalAReceber: 0),
+        const [],
+        capitulos,
+      );
+    }
+
+    final results = await Future.wait([
+      _api.getFinanceEntries(token, capituloId: _capituloId, tipo: _filtroTipo, status: _filtroStatus),
+      _api.getFinanceSummary(token, capituloId: _capituloId),
+      _api.getEvents(token),
+    ]);
+    return _FinanceData(
+      results[0] as List<LancamentoFinanceiro>,
+      results[1] as FinanceSummary,
+      results[2] as List<Evento>,
+      capitulos,
+    );
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _future = _load());
+    await _future;
+  }
+
+  void _selectCapitulo(String? capituloId) {
+    setState(() {
+      _capituloId = capituloId;
+      _future = _load();
+    });
+  }
+
+  Future<void> _openCreateEntry(List<Evento> eventos) async {
+    final entry = await showCreateFinanceEntryDialog(context, eventos, capituloId: _capituloId);
+    if (entry != null) await _refresh();
+  }
+
+  Future<void> _markAs(LancamentoFinanceiro entry, String status) async {
+    try {
+      await _api.updateFinanceEntryStatus(AuthSession.instance.token!, entry.id, status);
+      await _refresh();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+      }
+    }
+  }
+
+  Future<void> _delete(LancamentoFinanceiro entry) async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Excluir lançamento?'),
+        content: Text('Tem certeza que deseja excluir "${entry.descricao}"?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true) return;
+
+    try {
+      await _api.deleteFinanceEntry(AuthSession.instance.token!, entry.id);
+      await _refresh();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+      }
+    }
+  }
+
+  Future<void> _openReceipt(LancamentoFinanceiro entry) async {
+    final url = _api.receiptUrl(AuthSession.instance.token!, entry.id);
+    final uri = Uri.parse(url);
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Não foi possível abrir o recibo')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_FinanceData>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return ErrorState(error: snapshot.error!, onRetry: _refresh);
+        }
+        final data = snapshot.data!;
+
+        if (_isAdminSemCapitulo && data.capitulos.isEmpty) {
+          return ListView(
+            children: const [
+              SizedBox(height: 100),
+              Icon(Icons.attach_money, size: 64, color: Colors.grey),
+              SizedBox(height: 16),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 32),
+                child: Text(
+                  'Nenhum capítulo cadastrado ainda. Crie um capítulo na aba Capítulo para começar a lançar receitas e despesas.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          );
+        }
+
+        return Scaffold(
+          floatingActionButton: FloatingActionButton(
+            onPressed: () => _openCreateEntry(data.eventos),
+            tooltip: 'Novo lançamento',
+            child: const Icon(Icons.add),
+          ),
+          body: RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
+              children: [
+                if (_isAdminSemCapitulo) ...[
+                  DropdownButtonFormField<String>(
+                    initialValue: _capituloId,
+                    decoration: const InputDecoration(
+                      labelText: 'Capítulo',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.shield_outlined),
+                    ),
+                    items: data.capitulos
+                        .map((c) => DropdownMenuItem(value: c.id, child: Text('${c.nome} nº ${c.numero}')))
+                        .toList(),
+                    onChanged: _selectCapitulo,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                _buildSummaryCard(context, data.summary),
+                const SizedBox(height: 16),
+                _buildFilters(),
+                const SizedBox(height: 8),
+                if (data.entries.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 40),
+                    child: Center(child: Text('Nenhum lançamento encontrado')),
+                  )
+                else
+                  ...data.entries.map((e) => _buildEntryCard(context, e)),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSummaryCard(BuildContext context, FinanceSummary summary) {
+    Widget stat(String label, double value, Color color) {
+      final formatter = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+      return Expanded(
+        child: Column(
+          children: [
+            Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+            const SizedBox(height: 4),
+            Text(formatter.format(value),
+                style: TextStyle(fontWeight: FontWeight.bold, color: color, fontSize: 13)),
+          ],
+        ),
+      );
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                stat('Saldo', summary.saldo, summary.saldo >= 0 ? Colors.green : Colors.red),
+                stat('Receitas', summary.totalReceitas, Colors.green),
+                stat('Despesas', summary.totalDespesas, Colors.red),
+              ],
+            ),
+            const Divider(height: 24),
+            Row(
+              children: [
+                stat('A pagar', summary.totalAPagar, Colors.orange),
+                stat('A receber', summary.totalAReceber, Colors.blue),
+                const Expanded(child: SizedBox()),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilters() {
+    return Wrap(
+      spacing: 8,
+      children: [
+        ChoiceChip(
+          label: const Text('Todos'),
+          selected: _filtroTipo == null,
+          onSelected: (_) => setState(() {
+            _filtroTipo = null;
+            _future = _load();
+          }),
+        ),
+        ChoiceChip(
+          label: const Text('Receitas'),
+          selected: _filtroTipo == 'receita',
+          onSelected: (_) => setState(() {
+            _filtroTipo = 'receita';
+            _future = _load();
+          }),
+        ),
+        ChoiceChip(
+          label: const Text('Despesas'),
+          selected: _filtroTipo == 'despesa',
+          onSelected: (_) => setState(() {
+            _filtroTipo = 'despesa';
+            _future = _load();
+          }),
+        ),
+        ChoiceChip(
+          label: const Text('Pendentes'),
+          selected: _filtroStatus == 'pendente',
+          onSelected: (_) => setState(() {
+            _filtroStatus = _filtroStatus == 'pendente' ? null : 'pendente';
+            _future = _load();
+          }),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEntryCard(BuildContext context, LancamentoFinanceiro entry) {
+    final formatter = DateFormat('dd/MM/yyyy');
+    final currency = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+    final isReceita = entry.isReceita;
+    final color = isReceita ? Colors.green : Colors.red;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12.0),
+      child: Padding(
+        padding: const EdgeInsets.all(12.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: color.withValues(alpha: 0.15),
+                  child: Icon(isReceita ? Icons.arrow_downward : Icons.arrow_upward, color: color),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(entry.descricao, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text(
+                        '${entry.categoria} • Vencimento: ${formatter.format(entry.dataVencimento)}',
+                        style: const TextStyle(fontSize: 12, color: Colors.grey),
+                      ),
+                    ],
+                  ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(currency.format(entry.valor),
+                        style: TextStyle(fontWeight: FontWeight.bold, color: color)),
+                    Text(statusLancamentoLabel(entry.status), style: const TextStyle(fontSize: 11)),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (entry.isPendente)
+                  TextButton(
+                    onPressed: () => _markAs(entry, isReceita ? 'recebido' : 'pago'),
+                    child: Text(isReceita ? 'Marcar recebido' : 'Marcar pago'),
+                  ),
+                if (!entry.isPendente)
+                  TextButton.icon(
+                    onPressed: () => _openReceipt(entry),
+                    icon: const Icon(Icons.receipt_long, size: 18),
+                    label: const Text('Recibo'),
+                  ),
+                IconButton(
+                  onPressed: () => _delete(entry),
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                  color: Colors.grey,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Aba de mensalidades pessoais (já existia, mantida)
+// ---------------------------------------------------------------------------
+
+class _MensalidadesTab extends StatefulWidget {
+  const _MensalidadesTab();
+
+  @override
+  State<_MensalidadesTab> createState() => _MensalidadesTabState();
+}
+
+class _MensalidadesTabState extends State<_MensalidadesTab> {
+  final ApiClient _api = ApiClient();
+  late Future<List<Mensalidade>> _duesFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _duesFuture = _api.getDues(AuthSession.instance.token!);
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _duesFuture = _api.getDues(AuthSession.instance.token!));
+    await _duesFuture;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: FutureBuilder<List<Mensalidade>>(
+        future: _duesFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return ErrorState(error: snapshot.error!, onRetry: _refresh);
+          }
+          final dues = snapshot.data ?? [];
+          if (dues.isEmpty) {
+            return const Center(child: Text('Nenhuma mensalidade encontrada'));
+          }
+          final formatter = DateFormat('dd/MM/yyyy');
+          return ListView.builder(
+            padding: const EdgeInsets.all(16.0),
+            itemCount: dues.length,
+            itemBuilder: (context, index) {
+              final due = dues[index];
+              final isPago = due.status == 'Pago';
+              return Card(
+                margin: const EdgeInsets.only(bottom: 12.0),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: isPago ? Colors.green[100] : Colors.orange[100],
+                    child: Icon(
+                      isPago ? Icons.check_circle : Icons.pending,
+                      color: isPago ? Colors.green : Colors.orange,
+                    ),
+                  ),
+                  title: Text('Referente a ${due.mesReferencia}'),
+                  subtitle: Text(
+                    due.dataPagamento != null
+                        ? 'Pago em ${formatter.format(due.dataPagamento!)}'
+                        : 'Aguardando pagamento',
+                  ),
+                  trailing: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        'R\$ ${due.valor.toStringAsFixed(2)}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        due.status,
+                        style: TextStyle(
+                          color: isPago ? Colors.green : Colors.orange,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}

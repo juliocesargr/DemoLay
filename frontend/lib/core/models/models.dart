@@ -1,0 +1,414 @@
+/// Mapeia o valor bruto de `perfil_acesso` retornado pela API para um rótulo
+/// legível em português, usado sempre que precisamos exibir o tipo de conta.
+String tipoContaLabel(String perfilAcesso) {
+  switch (perfilAcesso) {
+    case 'admin':
+      return 'Administrador';
+    case 'mestre_conselheiro':
+      return 'Mestre Conselheiro';
+    case 'membro':
+      return 'Membro';
+    case 'visitante':
+      return 'Visitante';
+    default:
+      return perfilAcesso;
+  }
+}
+
+class Usuario {
+  final String id;
+  final String nome;
+  final String email;
+  final String? nickname;
+  final String? cidade;
+  final String? estado;
+  final String? cargo;
+  final String? fotoUrl;
+  final String perfilAcesso;
+  final String? cidDemolay;
+  final String status;
+  final String? capituloId;
+
+  Usuario({
+    required this.id,
+    required this.nome,
+    required this.email,
+    this.nickname,
+    this.cidade,
+    this.estado,
+    this.cargo,
+    this.fotoUrl,
+    required this.perfilAcesso,
+    this.cidDemolay,
+    required this.status,
+    this.capituloId,
+  });
+
+  String get tipoContaDescricao => tipoContaLabel(perfilAcesso);
+
+  factory Usuario.fromJson(Map<String, dynamic> json) {
+    return Usuario(
+      id: json['id'] as String,
+      nome: json['nome'] as String,
+      email: json['email'] as String,
+      nickname: json['nickname'] as String?,
+      cidade: json['cidade'] as String?,
+      estado: json['estado'] as String?,
+      cargo: json['cargo'] as String?,
+      fotoUrl: json['foto_url'] as String?,
+      perfilAcesso: json['perfil_acesso'] as String,
+      cidDemolay: json['cid_demolay'] as String?,
+      status: json['status'] as String,
+      capituloId: json['capitulo_id'] as String?,
+    );
+  }
+}
+
+class Capitulo {
+  final String id;
+  final String nome;
+  final int numero;
+  final String cidade;
+  final String estado;
+  final String? historia;
+  final String? contatos;
+
+  Capitulo({
+    required this.id,
+    required this.nome,
+    required this.numero,
+    required this.cidade,
+    required this.estado,
+    this.historia,
+    this.contatos,
+  });
+
+  factory Capitulo.fromJson(Map<String, dynamic> json) {
+    return Capitulo(
+      id: json['id'] as String,
+      nome: json['nome'] as String,
+      numero: json['numero'] as int,
+      cidade: json['cidade'] as String,
+      estado: json['estado'] as String,
+      historia: json['historia'] as String?,
+      contatos: json['contatos'] as String?,
+    );
+  }
+}
+
+/// Mapeia o status de aprovação de um evento para um rótulo legível.
+String statusEventoLabel(String status) {
+  switch (status) {
+    case 'aprovado':
+      return 'Aprovado';
+    case 'rejeitado':
+      return 'Rejeitado';
+    default:
+      return 'Aguardando aprovação';
+  }
+}
+
+class Evento {
+  final String id;
+  final String titulo;
+  final String descricao;
+  final DateTime data;
+  final String hora;
+  final String local;
+  final int? limiteParticipantes;
+  final String tipo;
+  final String organizadorId;
+  final Usuario organizador;
+  final String status; // pendente | aprovado | rejeitado
+  final Usuario? aprovadoPor;
+  final DateTime? aprovadoEm;
+  final String? motivoRejeicao;
+
+  Evento({
+    required this.id,
+    required this.titulo,
+    required this.descricao,
+    required this.data,
+    required this.hora,
+    required this.local,
+    this.limiteParticipantes,
+    required this.tipo,
+    required this.organizadorId,
+    required this.organizador,
+    required this.status,
+    this.aprovadoPor,
+    this.aprovadoEm,
+    this.motivoRejeicao,
+  });
+
+  bool get isPendente => status == 'pendente';
+  bool get isAprovado => status == 'aprovado';
+
+  /// Combina a data (`AAAA-MM-DD`) e a hora (`HH:MM:SS`) retornadas pela API
+  /// em um único DateTime para facilitar a formatação na UI.
+  DateTime get dataHora {
+    final partesHora = hora.split(':');
+    return DateTime(
+      data.year,
+      data.month,
+      data.day,
+      int.parse(partesHora[0]),
+      int.parse(partesHora[1]),
+    );
+  }
+
+  factory Evento.fromJson(Map<String, dynamic> json) {
+    return Evento(
+      id: json['id'] as String,
+      titulo: json['titulo'] as String,
+      descricao: json['descricao'] as String,
+      data: DateTime.parse(json['data'] as String),
+      hora: json['hora'] as String,
+      local: json['local'] as String,
+      limiteParticipantes: json['limite_participantes'] as int?,
+      tipo: json['tipo'] as String,
+      organizadorId: json['organizador_id'] as String,
+      organizador: Usuario.fromJson(json['organizador'] as Map<String, dynamic>),
+      status: json['status'] as String,
+      aprovadoPor: json['aprovado_por'] != null
+          ? Usuario.fromJson(json['aprovado_por'] as Map<String, dynamic>)
+          : null,
+      aprovadoEm:
+          json['aprovado_em'] != null ? DateTime.parse(json['aprovado_em'] as String) : null,
+      motivoRejeicao: json['motivo_rejeicao'] as String?,
+    );
+  }
+}
+
+class Mensalidade {
+  final String id;
+  final String usuarioId;
+  final String mesReferencia;
+  final double valor;
+  final String status;
+  final DateTime? dataPagamento;
+
+  Mensalidade({
+    required this.id,
+    required this.usuarioId,
+    required this.mesReferencia,
+    required this.valor,
+    required this.status,
+    this.dataPagamento,
+  });
+
+  factory Mensalidade.fromJson(Map<String, dynamic> json) {
+    return Mensalidade(
+      id: json['id'] as String,
+      usuarioId: json['usuario_id'] as String,
+      mesReferencia: json['mes_referencia'] as String,
+      valor: (json['valor'] as num).toDouble(),
+      status: json['status'] as String,
+      dataPagamento: json['data_pagamento'] != null
+          ? DateTime.parse(json['data_pagamento'] as String)
+          : null,
+    );
+  }
+}
+
+class Aviso {
+  final String id;
+  final String titulo;
+  final String conteudo;
+  final String autorId;
+  final DateTime dataPublicacao;
+
+  Aviso({
+    required this.id,
+    required this.titulo,
+    required this.conteudo,
+    required this.autorId,
+    required this.dataPublicacao,
+  });
+
+  factory Aviso.fromJson(Map<String, dynamic> json) {
+    return Aviso(
+      id: json['id'] as String,
+      titulo: json['titulo'] as String,
+      conteudo: json['conteudo'] as String,
+      autorId: json['autor_id'] as String,
+      dataPublicacao: DateTime.parse(json['data_publicacao'] as String),
+    );
+  }
+}
+
+class SocialPost {
+  final String id;
+  final String usuarioId;
+  final String? eventoId;
+  final String conteudo;
+  final String? imagemUrl;
+  final DateTime dataPublicacao;
+  final Usuario autor;
+  final int curtidasCount;
+  final bool curtidoPorMim;
+  final int comentariosCount;
+
+  SocialPost({
+    required this.id,
+    required this.usuarioId,
+    this.eventoId,
+    required this.conteudo,
+    this.imagemUrl,
+    required this.dataPublicacao,
+    required this.autor,
+    required this.curtidasCount,
+    required this.curtidoPorMim,
+    required this.comentariosCount,
+  });
+
+  SocialPost copyWith({int? curtidasCount, bool? curtidoPorMim, int? comentariosCount}) {
+    return SocialPost(
+      id: id,
+      usuarioId: usuarioId,
+      eventoId: eventoId,
+      conteudo: conteudo,
+      imagemUrl: imagemUrl,
+      dataPublicacao: dataPublicacao,
+      autor: autor,
+      curtidasCount: curtidasCount ?? this.curtidasCount,
+      curtidoPorMim: curtidoPorMim ?? this.curtidoPorMim,
+      comentariosCount: comentariosCount ?? this.comentariosCount,
+    );
+  }
+
+  factory SocialPost.fromJson(Map<String, dynamic> json) {
+    return SocialPost(
+      id: json['id'] as String,
+      usuarioId: json['usuario_id'] as String,
+      eventoId: json['evento_id'] as String?,
+      conteudo: json['conteudo'] as String,
+      imagemUrl: json['imagem_url'] as String?,
+      dataPublicacao: DateTime.parse(json['data_publicacao'] as String),
+      autor: Usuario.fromJson(json['autor'] as Map<String, dynamic>),
+      curtidasCount: json['curtidas_count'] as int,
+      curtidoPorMim: json['curtido_por_mim'] as bool,
+      comentariosCount: json['comentarios_count'] as int,
+    );
+  }
+}
+
+class Comentario {
+  final String id;
+  final String postId;
+  final String conteudo;
+  final DateTime criadoEm;
+  final Usuario autor;
+
+  Comentario({
+    required this.id,
+    required this.postId,
+    required this.conteudo,
+    required this.criadoEm,
+    required this.autor,
+  });
+
+  factory Comentario.fromJson(Map<String, dynamic> json) {
+    return Comentario(
+      id: json['id'] as String,
+      postId: json['post_id'] as String,
+      conteudo: json['conteudo'] as String,
+      criadoEm: DateTime.parse(json['criado_em'] as String),
+      autor: Usuario.fromJson(json['autor'] as Map<String, dynamic>),
+    );
+  }
+}
+
+/// Mapeia o valor bruto de `status` de um lançamento financeiro para um
+/// rótulo legível em português.
+String statusLancamentoLabel(String status) {
+  switch (status) {
+    case 'pago':
+      return 'Pago';
+    case 'recebido':
+      return 'Recebido';
+    default:
+      return 'Pendente';
+  }
+}
+
+class LancamentoFinanceiro {
+  final String id;
+  final String capituloId;
+  final String? eventoId;
+  final String criadoPorId;
+  final String tipo; // receita | despesa
+  final String categoria;
+  final String descricao;
+  final double valor;
+  final String status; // pendente | pago | recebido
+  final DateTime dataVencimento;
+  final DateTime? dataPagamento;
+  final String? comprovanteUrl;
+  final DateTime criadoEm;
+
+  LancamentoFinanceiro({
+    required this.id,
+    required this.capituloId,
+    this.eventoId,
+    required this.criadoPorId,
+    required this.tipo,
+    required this.categoria,
+    required this.descricao,
+    required this.valor,
+    required this.status,
+    required this.dataVencimento,
+    this.dataPagamento,
+    this.comprovanteUrl,
+    required this.criadoEm,
+  });
+
+  bool get isReceita => tipo == 'receita';
+  bool get isPendente => status == 'pendente';
+
+  factory LancamentoFinanceiro.fromJson(Map<String, dynamic> json) {
+    return LancamentoFinanceiro(
+      id: json['id'] as String,
+      capituloId: json['capitulo_id'] as String,
+      eventoId: json['evento_id'] as String?,
+      criadoPorId: json['criado_por_id'] as String,
+      tipo: json['tipo'] as String,
+      categoria: json['categoria'] as String,
+      descricao: json['descricao'] as String,
+      valor: (json['valor'] as num).toDouble(),
+      status: json['status'] as String,
+      dataVencimento: DateTime.parse(json['data_vencimento'] as String),
+      dataPagamento: json['data_pagamento'] != null
+          ? DateTime.parse(json['data_pagamento'] as String)
+          : null,
+      comprovanteUrl: json['comprovante_url'] as String?,
+      criadoEm: DateTime.parse(json['criado_em'] as String),
+    );
+  }
+}
+
+class FinanceSummary {
+  final double totalReceitas;
+  final double totalDespesas;
+  final double saldo;
+  final double totalAPagar;
+  final double totalAReceber;
+
+  FinanceSummary({
+    required this.totalReceitas,
+    required this.totalDespesas,
+    required this.saldo,
+    required this.totalAPagar,
+    required this.totalAReceber,
+  });
+
+  factory FinanceSummary.fromJson(Map<String, dynamic> json) {
+    return FinanceSummary(
+      totalReceitas: (json['total_receitas'] as num).toDouble(),
+      totalDespesas: (json['total_despesas'] as num).toDouble(),
+      saldo: (json['saldo'] as num).toDouble(),
+      totalAPagar: (json['total_a_pagar'] as num).toDouble(),
+      totalAReceber: (json['total_a_receber'] as num).toDouble(),
+    );
+  }
+}

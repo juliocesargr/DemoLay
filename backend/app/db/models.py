@@ -1,0 +1,174 @@
+from sqlalchemy import Column, String, Integer, Text, Boolean, ForeignKey, DateTime, Date, Time, Float
+from sqlalchemy.orm import declarative_base, relationship
+from sqlalchemy.dialects.postgresql import UUID
+import uuid
+from datetime import datetime
+
+Base = declarative_base()
+
+class Capitulo(Base):
+    __tablename__ = "capitulos"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    nome = Column(String, nullable=False)
+    numero = Column(Integer, nullable=False, unique=True)
+    cidade = Column(String, nullable=False)
+    estado = Column(String, nullable=False)
+    historia = Column(Text, nullable=True)
+    contatos = Column(Text, nullable=True)
+    criado_em = Column(DateTime, default=datetime.utcnow)
+
+    usuarios = relationship("Usuario", back_populates="capitulo")
+    eventos = relationship("Evento", back_populates="capitulo")
+
+class Usuario(Base):
+    __tablename__ = "usuarios"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    capitulo_id = Column(UUID(as_uuid=True), ForeignKey("capitulos.id"), nullable=True)
+    nome = Column(String, nullable=False)
+    email = Column(String, nullable=False, unique=True, index=True)
+    nickname = Column(String, nullable=True, unique=True, index=True)
+    senha_hash = Column(String, nullable=False)
+    cidade = Column(String, nullable=True)
+    estado = Column(String, nullable=True)
+    cargo = Column(String, nullable=True)
+    foto_url = Column(String, nullable=True)
+    perfil_acesso = Column(String, default="membro") # admin, mestre_conselheiro, membro, visitante
+    cid_demolay = Column(String, nullable=True)
+    status = Column(String, default="Ativo")
+    criado_em = Column(DateTime, default=datetime.utcnow)
+
+    capitulo = relationship("Capitulo", back_populates="usuarios")
+    presencas = relationship("Presenca", back_populates="usuario")
+    mensalidades = relationship("Mensalidade", back_populates="usuario")
+    posts = relationship("SocialPost", back_populates="autor")
+
+class Evento(Base):
+    __tablename__ = "eventos"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    capitulo_id = Column(UUID(as_uuid=True), ForeignKey("capitulos.id"))
+    organizador_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
+    titulo = Column(String, nullable=False)
+    descricao = Column(Text, nullable=False)
+    data = Column(Date, nullable=False)
+    hora = Column(Time, nullable=False)
+    local = Column(String, nullable=False)
+    limite_participantes = Column(Integer, nullable=True)
+    tipo = Column(String, nullable=False) # reuniao_ordinaria, magna, etc.
+    ata = Column(Text, nullable=True)
+    criado_em = Column(DateTime, default=datetime.utcnow)
+
+    status = Column(String, default="pendente")  # pendente, aprovado, rejeitado
+    aprovado_por_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=True)
+    aprovado_em = Column(DateTime, nullable=True)
+    motivo_rejeicao = Column(Text, nullable=True)
+
+    capitulo = relationship("Capitulo", back_populates="eventos")
+    organizador = relationship("Usuario", foreign_keys=[organizador_id])
+    aprovado_por = relationship("Usuario", foreign_keys=[aprovado_por_id])
+    presencas = relationship("Presenca", back_populates="evento")
+
+class Presenca(Base):
+    __tablename__ = "presencas"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    evento_id = Column(UUID(as_uuid=True), ForeignKey("eventos.id"))
+    usuario_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
+    status = Column(String, nullable=False) # Presente, Falta Justificada, Falta Não Justificada
+    
+    evento = relationship("Evento", back_populates="presencas")
+    usuario = relationship("Usuario", back_populates="presencas")
+
+class Mensalidade(Base):
+    __tablename__ = "mensalidades"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    usuario_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
+    mes_referencia = Column(String, nullable=False) # "MM/YYYY"
+    valor = Column(Float, nullable=False)
+    status = Column(String, default="Pendente") # Pendente, Pago
+    data_pagamento = Column(DateTime, nullable=True)
+    
+    usuario = relationship("Usuario", back_populates="mensalidades")
+
+class Aviso(Base):
+    __tablename__ = "avisos"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    titulo = Column(String, nullable=False)
+    conteudo = Column(Text, nullable=False)
+    autor_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
+    data_publicacao = Column(DateTime, default=datetime.utcnow)
+    
+    autor = relationship("Usuario")
+
+class SocialPost(Base):
+    __tablename__ = "social_posts"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    usuario_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
+    evento_id = Column(UUID(as_uuid=True), ForeignKey("eventos.id"), nullable=True)
+    conteudo = Column(Text, nullable=False)
+    imagem_url = Column(String, nullable=True)
+    data_publicacao = Column(DateTime, default=datetime.utcnow)
+
+    autor = relationship("Usuario", back_populates="posts")
+    evento = relationship("Evento")
+    curtidas = relationship(
+        "PostLike", back_populates="post", cascade="all, delete-orphan"
+    )
+    comentarios = relationship(
+        "Comentario",
+        back_populates="post",
+        cascade="all, delete-orphan",
+        order_by="Comentario.criado_em",
+    )
+
+
+class PostLike(Base):
+    __tablename__ = "post_likes"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    post_id = Column(UUID(as_uuid=True), ForeignKey("social_posts.id"))
+    usuario_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
+    criado_em = Column(DateTime, default=datetime.utcnow)
+
+    post = relationship("SocialPost", back_populates="curtidas")
+    usuario = relationship("Usuario")
+
+
+class Comentario(Base):
+    __tablename__ = "comentarios"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    post_id = Column(UUID(as_uuid=True), ForeignKey("social_posts.id"))
+    usuario_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
+    conteudo = Column(Text, nullable=False)
+    criado_em = Column(DateTime, default=datetime.utcnow)
+
+    post = relationship("SocialPost", back_populates="comentarios")
+    autor = relationship("Usuario")
+
+
+class LancamentoFinanceiro(Base):
+    __tablename__ = "lancamentos_financeiros"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    capitulo_id = Column(UUID(as_uuid=True), ForeignKey("capitulos.id"))
+    evento_id = Column(UUID(as_uuid=True), ForeignKey("eventos.id"), nullable=True)
+    criado_por_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
+    tipo = Column(String, nullable=False)  # receita, despesa
+    categoria = Column(String, nullable=False)
+    descricao = Column(Text, nullable=False)
+    valor = Column(Float, nullable=False)
+    status = Column(String, default="pendente")  # pendente, pago, recebido
+    data_vencimento = Column(Date, nullable=False)
+    data_pagamento = Column(DateTime, nullable=True)
+    comprovante_url = Column(String, nullable=True)
+    criado_em = Column(DateTime, default=datetime.utcnow)
+
+    capitulo = relationship("Capitulo")
+    evento = relationship("Evento")
+    criado_por = relationship("Usuario")

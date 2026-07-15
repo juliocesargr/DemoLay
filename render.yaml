@@ -1,0 +1,25 @@
+# Blueprint do Render para o backend do Conecta DeMolay.
+# No dashboard do Render: New > Blueprint > selecione este repositório.
+# Depois de criado, preencha manualmente (no dashboard) as env vars marcadas
+# com `sync: false` abaixo: DATABASE_URL (do Supabase) e ALLOWED_ORIGINS
+# (URL do Firebase Hosting).
+services:
+  - type: web
+    name: conecta-demolay-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    preDeployCommand: python -m app.db.bootstrap
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.2
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false

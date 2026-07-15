@@ -1,0 +1,50 @@
+import secrets
+import warnings
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_DEFAULT_SECRET = "demolay-dev-secret-key-change-in-production"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+
+    environment: str = "development"  # development | production
+
+    # Se vazio, o app usa SQLite local (app/db/session.py). Para usar
+    # Postgres, defina algo como:
+    #   postgresql+psycopg://demolay:demolay@localhost:5432/demolay
+    database_url: str = ""
+
+    # Em desenvolvimento cai num valor fixo para facilitar; em produção DEVE
+    # ser definido via variável de ambiente SECRET_KEY (ex.: `openssl rand
+    # -hex 32`), senão os tokens JWT emitidos ficam inválidos a cada restart
+    # do servidor e, pior, previsíveis para quem ler o código-fonte.
+    secret_key: str = _DEV_DEFAULT_SECRET
+    algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60 * 24
+
+    # Lista de origens (separadas por vírgula) autorizadas pelo CORS em
+    # produção, ex.: "https://app.conectademolay.org,https://demolay.org".
+    # Em desenvolvimento, localhost/127.0.0.1 em qualquer porta já é aceito
+    # automaticamente (ver app/main.py).
+    allowed_origins: str = ""
+
+    @property
+    def allowed_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+
+settings = Settings()
+
+if settings.environment == "production" and settings.secret_key == _DEV_DEFAULT_SECRET:
+    warnings.warn(
+        "SECRET_KEY não foi configurado via variável de ambiente em produção! "
+        "Defina SECRET_KEY com um valor aleatório forte (ex.: `openssl rand -hex 32`) "
+        "antes de expor este servidor publicamente.",
+        stacklevel=1,
+    )
+    # Gera um valor aleatório para esta execução em vez de usar o segredo
+    # previsível do repositório — evita o pior cenário (tokens forjáveis),
+    # mas o ideal é sempre configurar SECRET_KEY explicitamente.
+    settings.secret_key = secrets.token_hex(32)

@@ -1,0 +1,209 @@
+from datetime import date, datetime, time
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, EmailStr
+
+
+class LoginRequest(BaseModel):
+    # Aceita e-mail OU apelido (nickname) no mesmo campo — por isso não é
+    # tipado como EmailStr, já que um apelido não segue formato de e-mail.
+    login: str
+    senha: str
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    usuario: "UsuarioOut"
+
+
+class CapituloOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    nome: str
+    numero: int
+    cidade: str
+    estado: str
+    historia: str | None = None
+    contatos: str | None = None
+
+
+class CapituloIn(BaseModel):
+    nome: str
+    numero: int
+    cidade: str
+    estado: str
+    historia: str | None = None
+    contatos: str | None = None
+
+
+class UsuarioOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    nome: str
+    email: str
+    nickname: str | None = None
+    cidade: str | None = None
+    estado: str | None = None
+    cargo: str | None = None
+    foto_url: str | None = None
+    perfil_acesso: str
+    cid_demolay: str | None = None
+    status: str
+    capitulo_id: UUID | None = None
+
+
+PERFIS_VALIDOS = ("admin", "mestre_conselheiro", "membro", "visitante")
+
+
+class UsuarioIn(BaseModel):
+    nome: str
+    email: EmailStr
+    nickname: str | None = None
+    senha: str
+    perfil_acesso: str  # admin | mestre_conselheiro | membro | visitante
+    capitulo_id: UUID | None = None
+    cargo: str | None = None
+    cidade: str | None = None
+    estado: str | None = None
+    cid_demolay: str | None = None
+    foto_url: str | None = None
+
+
+class EventoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    titulo: str
+    descricao: str
+    data: date
+    hora: time
+    local: str
+    limite_participantes: int | None = None
+    tipo: str
+    organizador_id: UUID
+    organizador: UsuarioOut
+    status: str
+    aprovado_por_id: UUID | None = None
+    aprovado_por: UsuarioOut | None = None
+    aprovado_em: datetime | None = None
+    motivo_rejeicao: str | None = None
+
+
+class EventoIn(BaseModel):
+    titulo: str
+    descricao: str
+    data: date
+    hora: time
+    local: str
+    limite_participantes: int | None = None
+    tipo: str = "reuniao_ordinaria"
+    organizador_id: UUID
+
+
+class EventoRejectIn(BaseModel):
+    motivo: str | None = None
+
+
+class MensalidadeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    usuario_id: UUID
+    mes_referencia: str
+    valor: float
+    status: str
+    data_pagamento: datetime | None = None
+
+
+class AvisoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    titulo: str
+    conteudo: str
+    autor_id: UUID
+    data_publicacao: datetime
+
+
+class ComentarioOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    post_id: UUID
+    conteudo: str
+    criado_em: datetime
+    autor: UsuarioOut
+
+
+class ComentarioIn(BaseModel):
+    conteudo: str
+
+
+class SocialPostIn(BaseModel):
+    conteudo: str
+    imagem_url: str | None = None
+    evento_id: UUID | None = None
+
+
+class SocialPostOut(BaseModel):
+    id: UUID
+    usuario_id: UUID
+    evento_id: UUID | None = None
+    conteudo: str
+    imagem_url: str | None = None
+    data_publicacao: datetime
+    autor: UsuarioOut
+    curtidas_count: int
+    curtido_por_mim: bool
+    comentarios_count: int
+
+
+class LikeToggleOut(BaseModel):
+    curtidas_count: int
+    curtido_por_mim: bool
+
+
+class LancamentoFinanceiroOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    capitulo_id: UUID
+    evento_id: UUID | None = None
+    criado_por_id: UUID
+    tipo: str
+    categoria: str
+    descricao: str
+    valor: float
+    status: str
+    data_vencimento: date
+    data_pagamento: datetime | None = None
+    comprovante_url: str | None = None
+    criado_em: datetime
+
+
+class LancamentoFinanceiroIn(BaseModel):
+    tipo: str  # receita | despesa
+    categoria: str
+    descricao: str
+    valor: float
+    data_vencimento: date
+    evento_id: UUID | None = None
+    comprovante_url: str | None = None
+
+
+class LancamentoFinanceiroUpdate(BaseModel):
+    status: str  # pago | recebido | pendente
+
+
+class FinanceSummaryOut(BaseModel):
+    total_receitas: float
+    total_despesas: float
+    saldo: float
+    total_a_pagar: float
+    total_a_receber: float
+
+
+Token.model_rebuild()

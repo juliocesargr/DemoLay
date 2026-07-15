@@ -1,0 +1,184 @@
+import 'package:flutter/material.dart';
+
+import '../../core/api/api_client.dart';
+import '../../core/models/models.dart';
+import '../../core/session/auth_session.dart';
+
+const Map<String, String> perfisAcesso = {
+  'admin': 'Administrador',
+  'mestre_conselheiro': 'Mestre Conselheiro',
+  'membro': 'Membro',
+  'visitante': 'Visitante',
+};
+
+/// Formulário de cadastro de novo usuário, acessível apenas a quem tem
+/// perfil_acesso 'admin'. É aqui que o administrador atribui o perfil de
+/// acesso de cada novo membro.
+Future<Usuario?> showCreateUserDialog(BuildContext context, List<Capitulo> capitulos) {
+  return showDialog<Usuario>(
+    context: context,
+    builder: (context) => CreateUserDialog(capitulos: capitulos),
+  );
+}
+
+class CreateUserDialog extends StatefulWidget {
+  final List<Capitulo> capitulos;
+
+  const CreateUserDialog({super.key, required this.capitulos});
+
+  @override
+  State<CreateUserDialog> createState() => _CreateUserDialogState();
+}
+
+class _CreateUserDialogState extends State<CreateUserDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _api = ApiClient();
+
+  final _nomeController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _nicknameController = TextEditingController();
+  final _senhaController = TextEditingController();
+  final _cargoController = TextEditingController();
+
+  String _perfil = 'membro';
+  String? _capituloId;
+  bool _salvando = false;
+  String? _erro;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.capitulos.isNotEmpty) {
+      _capituloId = widget.capitulos.first.id;
+    }
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _salvando = true;
+      _erro = null;
+    });
+
+    try {
+      final usuario = await _api.createUser(
+        AuthSession.instance.token!,
+        nome: _nomeController.text.trim(),
+        email: _emailController.text.trim(),
+        nickname: _nicknameController.text.trim().isEmpty ? null : _nicknameController.text.trim(),
+        senha: _senhaController.text,
+        perfilAcesso: _perfil,
+        capituloId: _capituloId,
+        cargo: _cargoController.text.trim(),
+      );
+      if (mounted) Navigator.of(context).pop(usuario);
+    } catch (e) {
+      setState(() => _erro = 'Erro ao criar usuário: $e');
+    } finally {
+      if (mounted) setState(() => _salvando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Novo usuário'),
+      content: SizedBox(
+        width: 420,
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextFormField(
+                  controller: _nomeController,
+                  decoration: const InputDecoration(labelText: 'Nome', border: OutlineInputBorder()),
+                  validator: (v) => (v == null || v.isEmpty) ? 'Informe o nome' : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _emailController,
+                  decoration: const InputDecoration(labelText: 'E-mail', border: OutlineInputBorder()),
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (v) => (v == null || v.isEmpty) ? 'Informe o e-mail' : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _nicknameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Apelido (opcional, para login)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _senhaController,
+                  decoration:
+                      const InputDecoration(labelText: 'Senha provisória', border: OutlineInputBorder()),
+                  obscureText: true,
+                  validator: (v) =>
+                      (v == null || v.length < 6) ? 'Mínimo de 6 caracteres' : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _cargoController,
+                  decoration: const InputDecoration(
+                    labelText: 'Cargo (opcional)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _perfil,
+                  decoration:
+                      const InputDecoration(labelText: 'Perfil de acesso', border: OutlineInputBorder()),
+                  items: perfisAcesso.entries
+                      .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                      .toList(),
+                  onChanged: (v) => setState(() => _perfil = v ?? _perfil),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String?>(
+                  initialValue: _capituloId,
+                  decoration: const InputDecoration(labelText: 'Capítulo', border: OutlineInputBorder()),
+                  items: widget.capitulos
+                      .map((c) => DropdownMenuItem<String?>(
+                          value: c.id, child: Text('${c.nome} nº ${c.numero}')))
+                      .toList(),
+                  onChanged: (v) => setState(() => _capituloId = v),
+                  validator: (v) => v == null ? 'Selecione o capítulo' : null,
+                ),
+                if (_erro != null) ...[
+                  const SizedBox(height: 12),
+                  Text(_erro!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
+        FilledButton(
+          onPressed: _salvando ? null : _save,
+          child: _salvando
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Criar usuário'),
+        ),
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    _nomeController.dispose();
+    _emailController.dispose();
+    _nicknameController.dispose();
+    _senhaController.dispose();
+    _cargoController.dispose();
+    super.dispose();
+  }
+}
