@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/theme/spacing.dart';
 import 'mention_text_field.dart';
 
 /// Abre o compositor de publicação do Rolê DeMolay. Retorna o post criado,
@@ -65,7 +66,7 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(20.0),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -80,7 +81,9 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
                   Expanded(
                     child: Text(
                       user?.nome ?? '',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.of(context).pop()),

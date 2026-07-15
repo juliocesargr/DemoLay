@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/session/auth_session.dart';
+import '../../core/widgets/content_width.dart';
 import 'account_info_sheet.dart';
 
 class PerfilScreen extends StatelessWidget {
@@ -13,7 +14,10 @@ class PerfilScreen extends StatelessWidget {
       return const Center(child: Text('Nenhum usuário conectado'));
     }
     return SingleChildScrollView(
-      child: AccountInfoContent(user: user),
+      child: ContentWidth(
+        maxWidth: 560,
+        child: AccountInfoContent(user: user),
+      ),
     );
   }
 }

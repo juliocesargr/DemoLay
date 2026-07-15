@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/theme/spacing.dart';
+import '../../core/widgets/content_width.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
 import 'create_chapter_dialog.dart';
 import 'create_user_dialog.dart';
@@ -95,28 +98,44 @@ class _UsersScreenState extends State<UsersScreen> {
               return ErrorState(error: snapshot.error!, onRetry: _refresh);
             }
             final usuarios = snapshot.data!.usuarios;
-            return ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
-              itemCount: usuarios.length,
-              itemBuilder: (context, index) {
-                final usuario = usuarios[index];
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 8.0),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundImage:
-                          usuario.fotoUrl != null ? NetworkImage(usuario.fotoUrl!) : null,
-                      child: usuario.fotoUrl == null ? const Icon(Icons.person) : null,
+            if (usuarios.isEmpty) {
+              return const EmptyState(
+                icon: Icons.people_outline,
+                message: 'Nenhum usuário cadastrado ainda. Toque em + para criar o primeiro.',
+              );
+            }
+            return ContentWidth(
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.fabClearance,
+                ),
+                itemCount: usuarios.length,
+                itemBuilder: (context, index) {
+                  final usuario = usuarios[index];
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundImage:
+                            usuario.fotoUrl != null ? NetworkImage(usuario.fotoUrl!) : null,
+                        child: usuario.fotoUrl == null ? const Icon(Icons.person) : null,
+                      ),
+                      title: Text(usuario.nome, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(usuario.email, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      trailing: Chip(
+                        label: Text(
+                          usuario.tipoContaDescricao,
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
                     ),
-                    title: Text(usuario.nome),
-                    subtitle: Text(usuario.email),
-                    trailing: Chip(
-                      label: Text(usuario.tipoContaDescricao, style: const TextStyle(fontSize: 11)),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             );
           },
         ),

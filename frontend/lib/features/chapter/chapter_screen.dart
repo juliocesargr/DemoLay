@@ -3,7 +3,11 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/theme/spacing.dart';
+import '../../core/widgets/content_width.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
+import '../../core/widgets/section_title.dart';
 import '../admin/create_chapter_dialog.dart';
 import 'edit_chapter_dialog.dart';
 
@@ -67,54 +71,47 @@ class _ChapterPickerState extends State<_ChapterPicker> {
               return const Center(child: CircularProgressIndicator());
             }
             if (snapshot.hasError) {
-              return ListView(
-                children: [const SizedBox(height: 120), ErrorState(error: snapshot.error!, onRetry: _refresh)],
-              );
+              return ErrorState(error: snapshot.error!, onRetry: _refresh);
             }
             final capitulos = snapshot.data ?? [];
             if (capitulos.isEmpty) {
-              return ListView(
-                children: [
-                  const SizedBox(height: 100),
-                  const Icon(Icons.shield_outlined, size: 64, color: Colors.grey),
-                  const SizedBox(height: 16),
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 32),
-                      child: Text(
-                        'Nenhum capítulo cadastrado ainda. Toque no botão + para criar o primeiro.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                ],
+              return const EmptyState(
+                icon: Icons.shield_outlined,
+                message: 'Nenhum capítulo cadastrado ainda. Toque no botão + para criar o primeiro.',
               );
             }
-            return ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
-              itemCount: capitulos.length,
-              itemBuilder: (context, index) {
-                final capitulo = capitulos[index];
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 8.0),
-                  child: ListTile(
-                    leading: const CircleAvatar(child: Icon(Icons.shield)),
-                    title: Text('${capitulo.nome} nº ${capitulo.numero}'),
-                    subtitle: Text('${capitulo.cidade} - ${capitulo.estado}'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => Scaffold(
-                            appBar: AppBar(title: Text(capitulo.nome)),
-                            body: ChapterDetailView(capituloId: capitulo.id),
+            return ContentWidth(
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.fabClearance,
+                ),
+                itemCount: capitulos.length,
+                itemBuilder: (context, index) {
+                  final capitulo = capitulos[index];
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
+                    child: ListTile(
+                      leading: const CircleAvatar(child: Icon(Icons.shield)),
+                      title: Text('${capitulo.nome} nº ${capitulo.numero}'),
+                      subtitle: Text('${capitulo.cidade} - ${capitulo.estado}'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => Scaffold(
+                              appBar: AppBar(title: Text(capitulo.nome)),
+                              body: ChapterDetailView(capituloId: capitulo.id),
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
-                );
-              },
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
             );
           },
         ),
@@ -201,94 +198,93 @@ class _ChapterDetailViewState extends State<ChapterDetailView> {
               return const Center(child: CircularProgressIndicator());
             }
             if (snapshot.hasError) {
-              return ListView(
-                children: [
-                  const SizedBox(height: 120),
-                  ErrorState(error: snapshot.error!, onRetry: _refresh),
-                ],
-              );
+              return ErrorState(error: snapshot.error!, onRetry: _refresh);
             }
             final chapter = snapshot.data!.capitulo;
             final membros = snapshot.data!.membros;
 
             return SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    height: 150,
-                    color: Theme.of(context).colorScheme.primary,
-                    child: const Center(
-                      child: Icon(Icons.shield, size: 80, color: Colors.white),
+              child: ContentWidth(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      height: 150,
+                      color: Theme.of(context).colorScheme.primary,
+                      child: const Center(
+                        child: Icon(Icons.shield, size: 80, color: Colors.white),
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${chapter.nome} nº ${chapter.numero}',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineMedium
-                              ?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                        Row(
-                          children: [
-                            const Icon(Icons.location_city, size: 16, color: Colors.grey),
-                            const SizedBox(width: 8),
-                            Text('${chapter.cidade} - ${chapter.estado}',
-                                style: const TextStyle(color: Colors.grey)),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'História',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(chapter.historia ?? 'Sem histórico cadastrado.'),
-                        if (chapter.contatos != null) ...[
-                          const SizedBox(height: 16),
-                          const Text(
-                            'Contatos',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.md,
+                        AppSpacing.md,
+                        AppSpacing.fabClearance,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${chapter.nome} nº ${chapter.numero}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineMedium
+                                ?.copyWith(fontWeight: FontWeight.bold),
                           ),
-                          const SizedBox(height: 8),
-                          Text(chapter.contatos!),
-                        ],
-                        const SizedBox(height: 24),
-                        const Text(
-                          'Diretoria e Membros',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-                        ),
-                        const SizedBox(height: 8),
-                        if (membros.isEmpty)
-                          const Text('Nenhum membro cadastrado neste capítulo ainda.')
-                        else
-                          ListView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            itemCount: membros.length,
-                            itemBuilder: (context, index) {
-                              final member = membros[index];
-                              return ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: CircleAvatar(
-                                  backgroundImage:
-                                      member.fotoUrl != null ? NetworkImage(member.fotoUrl!) : null,
-                                  child: member.fotoUrl == null ? const Icon(Icons.person) : null,
+                          Row(
+                            children: [
+                              const Icon(Icons.location_city, size: 16, color: Colors.grey),
+                              const SizedBox(width: AppSpacing.sm),
+                              Flexible(
+                                child: Text(
+                                  '${chapter.cidade} - ${chapter.estado}',
+                                  style: const TextStyle(color: Colors.grey),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                title: Text(member.nome),
-                                subtitle: Text(member.cargo ?? member.tipoContaDescricao),
-                              );
-                            },
+                              ),
+                            ],
                           ),
-                      ],
+                          const SizedBox(height: AppSpacing.md),
+                          const SectionTitle('História'),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(chapter.historia ?? 'Sem histórico cadastrado.'),
+                          if (chapter.contatos != null) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            const SectionTitle('Contatos'),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(chapter.contatos!),
+                          ],
+                          const SizedBox(height: AppSpacing.md),
+                          const SectionTitle('Diretoria e Membros'),
+                          const SizedBox(height: AppSpacing.sm),
+                          if (membros.isEmpty)
+                            const Text('Nenhum membro cadastrado neste capítulo ainda.')
+                          else
+                            ListView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: membros.length,
+                              itemBuilder: (context, index) {
+                                final member = membros[index];
+                                return ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: CircleAvatar(
+                                    backgroundImage:
+                                        member.fotoUrl != null ? NetworkImage(member.fotoUrl!) : null,
+                                    child: member.fotoUrl == null ? const Icon(Icons.person) : null,
+                                  ),
+                                  title: Text(member.nome, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  subtitle: Text(member.cargo ?? member.tipoContaDescricao,
+                                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                                );
+                              },
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           },

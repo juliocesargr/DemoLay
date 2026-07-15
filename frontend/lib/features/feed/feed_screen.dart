@@ -4,6 +4,9 @@ import 'package:intl/intl.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/theme/spacing.dart';
+import '../../core/widgets/content_width.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
 import 'comments_sheet.dart';
 import 'compose_post_sheet.dart';
@@ -119,19 +122,36 @@ class _FeedScreenState extends State<FeedScreen> {
             }
             final posts = _posts ?? snapshot.data!.posts;
             final avisos = snapshot.data!.avisos;
-            return CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(
-                  child: _buildNoticesCarousel(context, avisos),
-                ),
-                SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) => _buildPostCard(context, posts[index]),
-                    childCount: posts.length,
+
+            if (posts.isEmpty && avisos.isEmpty) {
+              return EmptyState(
+                icon: Icons.groups_outlined,
+                message: 'Nenhuma publicação ainda. Toque em + para começar o Rolê DeMolay.',
+              );
+            }
+
+            return ContentWidth(
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: _buildNoticesCarousel(context, avisos),
                   ),
-                ),
-                const SliverToBoxAdapter(child: SizedBox(height: 80)),
-              ],
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      0,
+                      AppSpacing.md,
+                      AppSpacing.fabClearance,
+                    ),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => _buildPostCard(context, posts[index]),
+                        childCount: posts.length,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             );
           },
         ),
@@ -143,17 +163,17 @@ class _FeedScreenState extends State<FeedScreen> {
     if (avisos.isEmpty) return const SizedBox.shrink();
     return Container(
       height: 120,
-      margin: const EdgeInsets.only(top: 8.0, bottom: 8.0),
+      margin: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.sm),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         itemCount: avisos.length,
-        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
         itemBuilder: (context, index) {
           final aviso = avisos[index];
           return Container(
             width: 280,
-            margin: const EdgeInsets.only(right: 12.0),
-            padding: const EdgeInsets.all(12.0),
+            margin: const EdgeInsets.only(right: AppSpacing.sm + 4),
+            padding: const EdgeInsets.all(AppSpacing.sm + 4),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.primaryContainer,
               borderRadius: BorderRadius.circular(12.0),
@@ -164,18 +184,17 @@ class _FeedScreenState extends State<FeedScreen> {
                 Row(
                   children: [
                     Icon(Icons.campaign, color: Theme.of(context).colorScheme.primary, size: 20),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpacing.sm),
                     Text(
                       'Aviso',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.primary,
-                        fontSize: 12,
-                      ),
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   aviso.titulo,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
@@ -201,10 +220,10 @@ class _FeedScreenState extends State<FeedScreen> {
     final DateFormat formatter = DateFormat('dd/MM/yyyy HH:mm');
 
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-      elevation: 2,
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      elevation: 1,
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -215,18 +234,22 @@ class _FeedScreenState extends State<FeedScreen> {
                       post.autor.fotoUrl != null ? NetworkImage(post.autor.fotoUrl!) : null,
                   child: post.autor.fotoUrl == null ? const Icon(Icons.person) : null,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpacing.sm + 4),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         post.autor.nome,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                       Text(
                         '${post.autor.cargo ?? post.autor.tipoContaDescricao} • ${formatter.format(post.dataPublicacao)}',
                         style: Theme.of(context).textTheme.bodySmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
@@ -235,27 +258,28 @@ class _FeedScreenState extends State<FeedScreen> {
                   Icon(Icons.event, size: 18, color: Theme.of(context).colorScheme.primary),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm + 4),
             MentionRichText(text: post.conteudo),
             if (post.imagemUrl != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.sm + 4),
               ClipRRect(
                 borderRadius: BorderRadius.circular(8.0),
-                child: Image.network(
-                  post.imagemUrl!,
-                  width: double.infinity,
-                  height: 200,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    height: 200,
-                    color: Colors.grey[300],
-                    child: const Icon(Icons.image_not_supported, size: 50),
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: Image.network(
+                    post.imagemUrl!,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      color: Colors.grey[300],
+                      child: const Icon(Icons.image_not_supported, size: 50),
+                    ),
                   ),
                 ),
               ),
             ],
-            const SizedBox(height: 12),
-            const Divider(),
+            const SizedBox(height: AppSpacing.sm + 4),
+            const Divider(height: 1),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [

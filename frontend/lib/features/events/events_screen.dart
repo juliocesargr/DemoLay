@@ -5,6 +5,9 @@ import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/spacing.dart';
+import '../../core/widgets/content_width.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
 import 'create_event_dialog.dart';
 
@@ -94,29 +97,35 @@ class _EventsScreenState extends State<EventsScreen> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        toolbarHeight: 0,
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: [
-            const Tab(text: 'Agenda'),
-            const Tab(text: 'Minhas'),
-            if (_podeAprovar) const Tab(text: 'Aprovações'),
-          ],
-        ),
-      ),
       floatingActionButton: FloatingActionButton(
         onPressed: _openCreateEvent,
         tooltip: 'Novo evento',
         child: const Icon(Icons.add),
       ),
-      body: TabBarView(
-        controller: _tabController,
+      body: Column(
         children: [
-          _AgendaTab(key: _agendaKey),
-          const _MyEventsTab(),
-          if (_podeAprovar) const _PendingApprovalTab(),
+          Material(
+            color: Theme.of(context).colorScheme.surface,
+            elevation: 1,
+            child: TabBar(
+              controller: _tabController,
+              tabs: [
+                const Tab(text: 'Agenda'),
+                const Tab(text: 'Minhas'),
+                if (_podeAprovar) const Tab(text: 'Aprovações'),
+              ],
+            ),
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _AgendaTab(key: _agendaKey),
+                const _MyEventsTab(),
+                if (_podeAprovar) const _PendingApprovalTab(),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -172,11 +181,19 @@ class _StatusBadge extends StatelessWidget {
       decoration: BoxDecoration(color: cor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
       child: Text(
         statusEventoLabel(status),
-        style: TextStyle(color: cor, fontSize: 11, fontWeight: FontWeight.bold),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: cor, fontWeight: FontWeight.bold),
       ),
     );
   }
 }
+
+/// Padding de lista padrão usado em todas as abas desta tela.
+const _listPadding = EdgeInsets.fromLTRB(
+  AppSpacing.md,
+  AppSpacing.md,
+  AppSpacing.md,
+  AppSpacing.fabClearance,
+);
 
 // ---------------------------------------------------------------------------
 // Aba: Agenda (eventos aprovados)
@@ -224,14 +241,17 @@ class _AgendaTabState extends State<_AgendaTab> {
           }
           final events = snapshot.data ?? [];
           if (events.isEmpty) {
-            return ListView(
-              children: const [SizedBox(height: 120), Center(child: Text('Nenhum evento agendado'))],
+            return const EmptyState(
+              icon: Icons.event_busy,
+              message: 'Nenhum evento agendado ainda.',
             );
           }
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
-            itemCount: events.length,
-            itemBuilder: (context, index) => _buildEventCard(context, events[index]),
+          return ContentWidth(
+            child: ListView.builder(
+              padding: _listPadding,
+              itemCount: events.length,
+              itemBuilder: (context, index) => _buildEventCard(context, events[index]),
+            ),
           );
         },
       ),
@@ -242,10 +262,10 @@ class _AgendaTabState extends State<_AgendaTab> {
     final DateFormat dateFormatter = DateFormat('dd/MM/yyyy');
     final DateFormat timeFormatter = DateFormat('HH:mm');
     final bool isConfirmed = _attendance[event.id] ?? false;
+    final textTheme = Theme.of(context).textTheme;
 
     return Card(
-      elevation: 2,
-      margin: const EdgeInsets.only(bottom: 16.0),
+      margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -254,45 +274,47 @@ class _AgendaTabState extends State<_AgendaTab> {
               backgroundColor: Theme.of(context).colorScheme.primaryContainer,
               child: Icon(_iconeTipo(event.tipo), color: Theme.of(context).colorScheme.primary),
             ),
-            title: Text(event.titulo, style: const TextStyle(fontWeight: FontWeight.bold)),
+            title: Text(event.titulo, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
             subtitle: Text(
               '${tiposEvento[event.tipo] ?? event.tipo} • Responsável: ${event.organizador.nome}',
-              style: const TextStyle(fontSize: 11),
+              style: textTheme.bodySmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     const Icon(Icons.calendar_today, size: 16),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpacing.sm),
                     Text('${dateFormatter.format(event.data)} às ${timeFormatter.format(event.dataHora)}'),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 Row(
                   children: [
                     const Icon(Icons.location_on, size: 16),
-                    const SizedBox(width: 8),
-                    Text(event.local),
+                    const SizedBox(width: AppSpacing.sm),
+                    Flexible(child: Text(event.local, overflow: TextOverflow.ellipsis)),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm + 4),
                 Text(event.descricao),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                const SizedBox(height: AppSpacing.md),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     if (event.limiteParticipantes != null)
                       Text(
                         'Limite: ${event.limiteParticipantes} participantes',
-                        style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-                      )
-                    else
-                      const SizedBox.shrink(),
+                        style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold, color: Colors.grey),
+                      ),
                     FilledButton.icon(
                       onPressed: () {
                         setState(() {
@@ -308,7 +330,6 @@ class _AgendaTabState extends State<_AgendaTab> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
               ],
             ),
           ),
@@ -359,32 +380,32 @@ class _MyEventsTabState extends State<_MyEventsTab> {
           }
           final events = snapshot.data ?? [];
           if (events.isEmpty) {
-            return ListView(
-              children: const [
-                SizedBox(height: 120),
-                Center(child: Text('Você ainda não criou nenhum evento')),
-              ],
+            return const EmptyState(
+              icon: Icons.event_note_outlined,
+              message: 'Você ainda não criou nenhum evento.',
             );
           }
           final formatter = DateFormat('dd/MM/yyyy HH:mm');
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
-            itemCount: events.length,
-            itemBuilder: (context, index) {
-              final event = events[index];
-              return Card(
-                margin: const EdgeInsets.only(bottom: 12.0),
-                child: ListTile(
-                  leading: Icon(_iconeTipo(event.tipo)),
-                  title: Text(event.titulo),
-                  subtitle: Text(
-                    '${formatter.format(event.dataHora)}${event.motivoRejeicao != null ? '\nMotivo: ${event.motivoRejeicao}' : ''}',
+          return ContentWidth(
+            child: ListView.builder(
+              padding: _listPadding,
+              itemCount: events.length,
+              itemBuilder: (context, index) {
+                final event = events[index];
+                return Card(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
+                  child: ListTile(
+                    leading: Icon(_iconeTipo(event.tipo)),
+                    title: Text(event.titulo, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(
+                      '${formatter.format(event.dataHora)}${event.motivoRejeicao != null ? '\nMotivo: ${event.motivoRejeicao}' : ''}',
+                    ),
+                    isThreeLine: event.motivoRejeicao != null,
+                    trailing: _StatusBadge(status: event.status),
                   ),
-                  isThreeLine: event.motivoRejeicao != null,
-                  trailing: _StatusBadge(status: event.status),
-                ),
-              );
-            },
+                );
+              },
+            ),
           );
         },
       ),
@@ -473,53 +494,62 @@ class _PendingApprovalTabState extends State<_PendingApprovalTab> {
           }
           final events = snapshot.data ?? [];
           if (events.isEmpty) {
-            return ListView(
-              children: const [
-                SizedBox(height: 120),
-                Center(child: Text('Nenhum evento aguardando aprovação')),
-              ],
+            return const EmptyState(
+              icon: Icons.task_alt,
+              message: 'Nenhum evento aguardando aprovação.',
             );
           }
           final formatter = DateFormat('dd/MM/yyyy HH:mm');
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
-            itemCount: events.length,
-            itemBuilder: (context, index) {
-              final event = events[index];
-              return Card(
-                margin: const EdgeInsets.only(bottom: 12.0),
-                child: Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(event.titulo, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      Text('Criado por ${event.organizador.nome} • ${formatter.format(event.dataHora)}',
-                          style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                      const SizedBox(height: 8),
-                      Text(event.descricao),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: () => _reject(event),
-                            icon: const Icon(Icons.close, size: 18),
-                            label: const Text('Rejeitar'),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton.icon(
-                            onPressed: () => _approve(event),
-                            icon: const Icon(Icons.check, size: 18),
-                            label: const Text('Aprovar'),
-                          ),
-                        ],
-                      ),
-                    ],
+          return ContentWidth(
+            child: ListView.builder(
+              padding: _listPadding,
+              itemCount: events.length,
+              itemBuilder: (context, index) {
+                final event = events[index];
+                return Card(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          event.titulo,
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          'Criado por ${event.organizador.nome} • ${formatter.format(event.dataHora)}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(event.descricao),
+                        const SizedBox(height: AppSpacing.sm + 4),
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.sm,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () => _reject(event),
+                              icon: const Icon(Icons.close, size: 18),
+                              label: const Text('Rejeitar'),
+                            ),
+                            FilledButton.icon(
+                              onPressed: () => _approve(event),
+                              icon: const Icon(Icons.check, size: 18),
+                              label: const Text('Aprovar'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           );
         },
       ),

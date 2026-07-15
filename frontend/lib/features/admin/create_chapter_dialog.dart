@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/widgets/responsive_dialog.dart';
 
 Future<Capitulo?> showCreateChapterDialog(BuildContext context) {
   return showDialog<Capitulo>(context: context, builder: (context) => const CreateChapterDialog());
@@ -61,42 +62,45 @@ class _CreateChapterDialogState extends State<CreateChapterDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Novo capítulo'),
-      content: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextFormField(
-                controller: _nomeController,
-                decoration: const InputDecoration(labelText: 'Nome', border: OutlineInputBorder()),
-                validator: (v) => (v == null || v.isEmpty) ? 'Informe o nome' : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _numeroController,
-                decoration: const InputDecoration(labelText: 'Número', border: OutlineInputBorder()),
-                keyboardType: TextInputType.number,
-                validator: (v) => (v == null || v.isEmpty) ? 'Informe o número' : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _cidadeController,
-                decoration: const InputDecoration(labelText: 'Cidade', border: OutlineInputBorder()),
-                validator: (v) => (v == null || v.isEmpty) ? 'Informe a cidade' : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _estadoController,
-                decoration: const InputDecoration(labelText: 'UF', border: OutlineInputBorder()),
-                validator: (v) => (v == null || v.isEmpty) ? 'Informe a UF' : null,
-              ),
-              if (_erro != null) ...[
+      content: SizedBox(
+        width: dialogContentWidth(context),
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextFormField(
+                  controller: _nomeController,
+                  decoration: const InputDecoration(labelText: 'Nome', border: OutlineInputBorder()),
+                  validator: (v) => (v == null || v.isEmpty) ? 'Informe o nome' : null,
+                ),
                 const SizedBox(height: 12),
-                Text(_erro!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                TextFormField(
+                  controller: _numeroController,
+                  decoration: const InputDecoration(labelText: 'Número', border: OutlineInputBorder()),
+                  keyboardType: TextInputType.number,
+                  validator: (v) => (v == null || v.isEmpty) ? 'Informe o número' : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _cidadeController,
+                  decoration: const InputDecoration(labelText: 'Cidade', border: OutlineInputBorder()),
+                  validator: (v) => (v == null || v.isEmpty) ? 'Informe a cidade' : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _estadoController,
+                  decoration: const InputDecoration(labelText: 'UF', border: OutlineInputBorder()),
+                  validator: (v) => (v == null || v.isEmpty) ? 'Informe a UF' : null,
+                ),
+                if (_erro != null) ...[
+                  const SizedBox(height: 12),
+                  Text(_erro!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

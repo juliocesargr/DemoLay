@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/theme/spacing.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
 import 'mention_text_field.dart';
 
@@ -65,6 +67,7 @@ class _CommentsSheetState extends State<CommentsSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SafeArea(
@@ -72,9 +75,9 @@ class _CommentsSheetState extends State<CommentsSheet> {
           heightFactor: 0.75,
           child: Column(
             children: [
-              const Padding(
-                padding: EdgeInsets.all(16.0),
-                child: Text('Comentários', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Text('Comentários', style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
               ),
               Expanded(
                 child: FutureBuilder<List<Comentario>>(
@@ -93,16 +96,19 @@ class _CommentsSheetState extends State<CommentsSheet> {
                     }
                     final comments = snapshot.data ?? [];
                     if (comments.isEmpty) {
-                      return const Center(child: Text('Nenhum comentário ainda'));
+                      return const EmptyState(
+                        icon: Icons.mode_comment_outlined,
+                        message: 'Nenhum comentário ainda. Seja o primeiro a comentar!',
+                      );
                     }
                     final formatter = DateFormat('dd/MM HH:mm');
                     return ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                       itemCount: comments.length,
                       itemBuilder: (context, index) {
                         final comment = comments[index];
                         return Padding(
-                          padding: const EdgeInsets.only(bottom: 12.0),
+                          padding: const EdgeInsets.only(bottom: AppSpacing.listGap),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -115,23 +121,28 @@ class _CommentsSheetState extends State<CommentsSheet> {
                                     ? const Icon(Icons.person, size: 16)
                                     : null,
                               ),
-                              const SizedBox(width: 10),
+                              const SizedBox(width: AppSpacing.sm + 2),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Row(
                                       children: [
-                                        Text(comment.autor.nome,
-                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                        Flexible(
+                                          child: Text(
+                                            comment.autor.nome,
+                                            style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
                                         const SizedBox(width: 6),
-                                        Text(formatter.format(comment.criadoEm),
-                                            style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                                        Text(formatter.format(comment.criadoEm), style: textTheme.labelSmall),
                                       ],
                                     ),
                                     MentionRichText(
                                       text: comment.conteudo,
-                                      style: const TextStyle(fontSize: 13),
+                                      style: textTheme.bodyMedium,
                                     ),
                                   ],
                                 ),
@@ -145,7 +156,7 @@ class _CommentsSheetState extends State<CommentsSheet> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.all(12.0),
+                padding: const EdgeInsets.all(AppSpacing.md),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -155,7 +166,7 @@ class _CommentsSheetState extends State<CommentsSheet> {
                         hintText: 'Escreva um comentário... use @ para mencionar',
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpacing.sm),
                     IconButton(
                       icon: _sending
                           ? const SizedBox(

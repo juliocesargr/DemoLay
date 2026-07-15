@@ -132,8 +132,8 @@ class _MentionTextFieldState extends State<MentionTextField> {
                         usuario.fotoUrl != null ? NetworkImage(usuario.fotoUrl!) : null,
                     child: usuario.fotoUrl == null ? const Icon(Icons.person, size: 14) : null,
                   ),
-                  title: Text(usuario.nome, style: const TextStyle(fontSize: 14)),
-                  subtitle: Text(usuario.tipoContaDescricao, style: const TextStyle(fontSize: 11)),
+                  title: Text(usuario.nome, style: Theme.of(context).textTheme.bodyMedium),
+                  subtitle: Text(usuario.tipoContaDescricao, style: Theme.of(context).textTheme.labelSmall),
                   onTap: () => _applyMention(usuario),
                 );
               },

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/theme/spacing.dart';
 import '../admin/users_screen.dart';
 import '../auth/login_screen.dart';
 
@@ -29,9 +30,10 @@ class AccountInfoContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -44,23 +46,20 @@ class AccountInfoContent extends StatelessWidget {
                 child: user.fotoUrl == null ? const Icon(Icons.person, size: 40) : null,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm + 4),
             Text(
               user.nome,
               textAlign: TextAlign.center,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleLarge
-                  ?.copyWith(fontWeight: FontWeight.bold),
+              style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
             ),
             Text(
               user.email,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: textTheme.bodySmall,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.md + 4),
             Container(
-              padding: const EdgeInsets.all(16.0),
+              padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.primaryContainer,
                 borderRadius: BorderRadius.circular(12.0),
@@ -69,24 +68,19 @@ class AccountInfoContent extends StatelessWidget {
                 children: [
                   Icon(Icons.verified_user,
                       color: Theme.of(context).colorScheme.primary),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppSpacing.sm + 4),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Tipo de conta',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
+                          style: textTheme.labelMedium
+                              ?.copyWith(color: Theme.of(context).colorScheme.primary),
                         ),
                         Text(
                           user.tipoContaDescricao,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
+                          style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                         ),
                       ],
                     ),
@@ -94,7 +88,7 @@ class AccountInfoContent extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             if (user.nickname != null)
               _InfoRow(icon: Icons.alternate_email, label: 'Apelido', value: user.nickname!),
             _InfoRow(icon: Icons.badge_outlined, label: 'Cargo', value: user.cargo ?? '—'),
@@ -108,7 +102,7 @@ class AccountInfoContent extends StatelessWidget {
                 icon: Icons.badge, label: 'CID DeMolay', value: user.cidDemolay ?? '—'),
             _InfoRow(icon: Icons.circle, label: 'Status', value: user.status),
             if (user.perfilAcesso == 'admin') ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               FilledButton.tonalIcon(
                 onPressed: () {
                   Navigator.of(context).pop();
@@ -120,7 +114,7 @@ class AccountInfoContent extends StatelessWidget {
                 label: const Text('Gerenciar usuários'),
               ),
             ],
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.lg),
             OutlinedButton.icon(
               onPressed: () {
                 AuthSession.instance.logout();
@@ -148,15 +142,24 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6.0),
       child: Row(
         children: [
           Icon(icon, size: 18, color: Colors.grey),
-          const SizedBox(width: 12),
-          Text(label, style: const TextStyle(color: Colors.grey)),
-          const Spacer(),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(width: AppSpacing.sm + 4),
+          Text(label, style: textTheme.bodyMedium?.copyWith(color: Colors.grey)),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
     );

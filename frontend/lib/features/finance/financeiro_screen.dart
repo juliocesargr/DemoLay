@@ -6,6 +6,9 @@ import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/spacing.dart';
+import '../../core/widgets/content_width.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
 import 'create_finance_entry_dialog.dart';
 
@@ -35,12 +38,16 @@ class _FinanceiroScreenState extends State<FinanceiroScreen> with SingleTickerPr
   Widget build(BuildContext context) {
     return Column(
       children: [
-        TabBar(
-          controller: _tabController,
-          tabs: const [
-            Tab(text: 'Lançamentos'),
-            Tab(text: 'Minhas Mensalidades'),
-          ],
+        Material(
+          color: Theme.of(context).colorScheme.surface,
+          elevation: 1,
+          child: TabBar(
+            controller: _tabController,
+            tabs: const [
+              Tab(text: 'Lançamentos'),
+              Tab(text: 'Minhas Mensalidades'),
+            ],
+          ),
         ),
         Expanded(
           child: TabBarView(
@@ -55,6 +62,14 @@ class _FinanceiroScreenState extends State<FinanceiroScreen> with SingleTickerPr
     );
   }
 }
+
+/// Padding de lista padrão usado nas duas abas desta tela.
+const _listPadding = EdgeInsets.fromLTRB(
+  AppSpacing.md,
+  AppSpacing.md,
+  AppSpacing.md,
+  AppSpacing.fabClearance,
+);
 
 // ---------------------------------------------------------------------------
 // Aba de lançamentos (receitas/despesas do capítulo)
@@ -206,19 +221,10 @@ class _LancamentosTabState extends State<_LancamentosTab> {
         final data = snapshot.data!;
 
         if (_isAdminSemCapitulo && data.capitulos.isEmpty) {
-          return ListView(
-            children: const [
-              SizedBox(height: 100),
-              Icon(Icons.attach_money, size: 64, color: Colors.grey),
-              SizedBox(height: 16),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 32),
-                child: Text(
-                  'Nenhum capítulo cadastrado ainda. Crie um capítulo na aba Capítulo para começar a lançar receitas e despesas.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
+          return const EmptyState(
+            icon: Icons.attach_money,
+            message:
+                'Nenhum capítulo cadastrado ainda. Crie um capítulo na aba Capítulo para começar a lançar receitas e despesas.',
           );
         }
 
@@ -230,39 +236,41 @@ class _LancamentosTabState extends State<_LancamentosTab> {
           ),
           body: RefreshIndicator(
             onRefresh: _refresh,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
-              children: [
-                if (_isAdminSemCapitulo) ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: _capituloId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Capítulo',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.shield_outlined),
+            child: ContentWidth(
+              child: ListView(
+                padding: _listPadding,
+                children: [
+                  if (_isAdminSemCapitulo) ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: _capituloId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Capítulo',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.shield_outlined),
+                      ),
+                      items: data.capitulos
+                          .map((c) => DropdownMenuItem(
+                              value: c.id,
+                              child: Text('${c.nome} nº ${c.numero}', overflow: TextOverflow.ellipsis)))
+                          .toList(),
+                      onChanged: _selectCapitulo,
                     ),
-                    items: data.capitulos
-                        .map((c) => DropdownMenuItem(
-                            value: c.id,
-                            child: Text('${c.nome} nº ${c.numero}', overflow: TextOverflow.ellipsis)))
-                        .toList(),
-                    onChanged: _selectCapitulo,
-                  ),
-                  const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  _buildSummaryCard(context, data.summary),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildFilters(),
+                  const SizedBox(height: AppSpacing.sm),
+                  if (data.entries.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.only(top: AppSpacing.xl),
+                      child: Center(child: Text('Nenhum lançamento encontrado')),
+                    )
+                  else
+                    ...data.entries.map((e) => _buildEntryCard(context, e)),
                 ],
-                _buildSummaryCard(context, data.summary),
-                const SizedBox(height: 16),
-                _buildFilters(),
-                const SizedBox(height: 8),
-                if (data.entries.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 40),
-                    child: Center(child: Text('Nenhum lançamento encontrado')),
-                  )
-                else
-                  ...data.entries.map((e) => _buildEntryCard(context, e)),
-              ],
+              ),
             ),
           ),
         );
@@ -271,15 +279,21 @@ class _LancamentosTabState extends State<_LancamentosTab> {
   }
 
   Widget _buildSummaryCard(BuildContext context, FinanceSummary summary) {
+    final textTheme = Theme.of(context).textTheme;
+
     Widget stat(String label, double value, Color color) {
       final formatter = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
       return Expanded(
         child: Column(
           children: [
-            Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+            Text(label, style: textTheme.labelSmall?.copyWith(color: Colors.grey)),
             const SizedBox(height: 4),
-            Text(formatter.format(value),
-                style: TextStyle(fontWeight: FontWeight.bold, color: color, fontSize: 13)),
+            Text(
+              formatter.format(value),
+              style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold, color: color),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ],
         ),
       );
@@ -287,7 +301,7 @@ class _LancamentosTabState extends State<_LancamentosTab> {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           children: [
             Row(
@@ -298,7 +312,7 @@ class _LancamentosTabState extends State<_LancamentosTab> {
                 stat('Despesas', summary.totalDespesas, context.statusColors.danger),
               ],
             ),
-            const Divider(height: 24),
+            const Divider(height: AppSpacing.lg),
             Row(
               children: [
                 stat('A pagar', summary.totalAPagar, context.statusColors.warning),
@@ -314,7 +328,7 @@ class _LancamentosTabState extends State<_LancamentosTab> {
 
   Widget _buildFilters() {
     return Wrap(
-      spacing: 8,
+      spacing: AppSpacing.sm,
       children: [
         ChoiceChip(
           label: const Text('Todos'),
@@ -357,46 +371,57 @@ class _LancamentosTabState extends State<_LancamentosTab> {
     final currency = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
     final isReceita = entry.isReceita;
     final color = isReceita ? context.statusColors.success : context.statusColors.danger;
+    final textTheme = Theme.of(context).textTheme;
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 12.0),
+      margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
       child: Padding(
-        padding: const EdgeInsets.all(12.0),
+        padding: const EdgeInsets.all(AppSpacing.listGap),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 CircleAvatar(
                   backgroundColor: color.withValues(alpha: 0.15),
                   child: Icon(isReceita ? Icons.arrow_downward : Icons.arrow_upward, color: color),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpacing.listGap),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(entry.descricao, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text(
+                        entry.descricao,
+                        style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       Text(
                         '${entry.categoria} • Vencimento: ${formatter.format(entry.dataVencimento)}',
-                        style: const TextStyle(fontSize: 12, color: Colors.grey),
+                        style: textTheme.bodySmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(currency.format(entry.valor),
-                        style: TextStyle(fontWeight: FontWeight.bold, color: color)),
-                    Text(statusLancamentoLabel(entry.status), style: const TextStyle(fontSize: 11)),
+                        style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold, color: color)),
+                    Text(statusLancamentoLabel(entry.status), style: textTheme.labelSmall),
                   ],
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (entry.isPendente)
                   TextButton(
@@ -464,52 +489,54 @@ class _MensalidadesTabState extends State<_MensalidadesTab> {
           }
           final dues = snapshot.data ?? [];
           if (dues.isEmpty) {
-            return const Center(child: Text('Nenhuma mensalidade encontrada'));
+            return const EmptyState(
+              icon: Icons.receipt_long_outlined,
+              message: 'Nenhuma mensalidade encontrada.',
+            );
           }
           final formatter = DateFormat('dd/MM/yyyy');
-          return ListView.builder(
-            padding: const EdgeInsets.all(16.0),
-            itemCount: dues.length,
-            itemBuilder: (context, index) {
-              final due = dues[index];
-              final isPago = due.status == 'Pago';
-              final statusColor = isPago ? context.statusColors.success : context.statusColors.warning;
-              return Card(
-                margin: const EdgeInsets.only(bottom: 12.0),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: statusColor.withValues(alpha: 0.15),
-                    child: Icon(
-                      isPago ? Icons.check_circle : Icons.pending,
-                      color: statusColor,
+          return ContentWidth(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              itemCount: dues.length,
+              itemBuilder: (context, index) {
+                final due = dues[index];
+                final isPago = due.status == 'Pago';
+                final statusColor = isPago ? context.statusColors.success : context.statusColors.warning;
+                return Card(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: statusColor.withValues(alpha: 0.15),
+                      child: Icon(
+                        isPago ? Icons.check_circle : Icons.pending,
+                        color: statusColor,
+                      ),
+                    ),
+                    title: Text('Referente a ${due.mesReferencia}'),
+                    subtitle: Text(
+                      due.dataPagamento != null
+                          ? 'Pago em ${formatter.format(due.dataPagamento!)}'
+                          : 'Aguardando pagamento',
+                    ),
+                    trailing: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          'R\$ ${due.valor.toStringAsFixed(2)}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          due.status,
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: statusColor),
+                        ),
+                      ],
                     ),
                   ),
-                  title: Text('Referente a ${due.mesReferencia}'),
-                  subtitle: Text(
-                    due.dataPagamento != null
-                        ? 'Pago em ${formatter.format(due.dataPagamento!)}'
-                        : 'Aguardando pagamento',
-                  ),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        'R\$ ${due.valor.toStringAsFixed(2)}',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      Text(
-                        due.status,
-                        style: TextStyle(
-                          color: statusColor,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           );
         },
       ),
