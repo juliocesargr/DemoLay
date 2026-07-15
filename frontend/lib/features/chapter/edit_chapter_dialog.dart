@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/widgets/responsive_dialog.dart';
 
 Future<Capitulo?> showEditChapterDialog(BuildContext context, Capitulo capitulo) {
   return showDialog<Capitulo>(context: context, builder: (context) => EditChapterDialog(capitulo: capitulo));
@@ -69,7 +70,7 @@ class _EditChapterDialogState extends State<EditChapterDialog> {
     return AlertDialog(
       title: const Text('Editar capítulo'),
       content: SizedBox(
-        width: 420,
+        width: dialogContentWidth(context),
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(

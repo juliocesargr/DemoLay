@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/widgets/responsive_dialog.dart';
 
 const Map<String, String> tiposEvento = {
   'reuniao_ordinaria': 'Reunião Ordinária',
@@ -105,7 +106,7 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
     return AlertDialog(
       title: const Text('Novo evento'),
       content: SizedBox(
-        width: 420,
+        width: dialogContentWidth(context),
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(
@@ -125,9 +126,12 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
                       child: OutlinedButton.icon(
                         onPressed: _pickDate,
                         icon: const Icon(Icons.calendar_today, size: 18),
-                        label: Text(_data == null
-                            ? 'Data'
-                            : '${_data!.day.toString().padLeft(2, '0')}/${_data!.month.toString().padLeft(2, '0')}/${_data!.year}'),
+                        label: Text(
+                          _data == null
+                              ? 'Data'
+                              : '${_data!.day.toString().padLeft(2, '0')}/${_data!.month.toString().padLeft(2, '0')}/${_data!.year}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -135,7 +139,10 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
                       child: OutlinedButton.icon(
                         onPressed: _pickTime,
                         icon: const Icon(Icons.access_time, size: 18),
-                        label: Text(_hora == null ? 'Horário' : _hora!.format(context)),
+                        label: Text(
+                          _hora == null ? 'Horário' : _hora!.format(context),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ],
@@ -157,6 +164,7 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _tipo,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Tipo', border: OutlineInputBorder()),
                   items: tiposEvento.entries
                       .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
@@ -166,9 +174,11 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _responsavelId,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Responsável', border: OutlineInputBorder()),
                   items: widget.membros
-                      .map((u) => DropdownMenuItem(value: u.id, child: Text(u.nome)))
+                      .map((u) => DropdownMenuItem(
+                          value: u.id, child: Text(u.nome, overflow: TextOverflow.ellipsis)))
                       .toList(),
                   onChanged: (v) => setState(() => _responsavelId = v),
                   validator: (v) => v == null ? 'Selecione o responsável' : null,

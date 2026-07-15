@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/widgets/responsive_dialog.dart';
 
 const Map<String, String> perfisAcesso = {
   'admin': 'Administrador',
@@ -85,7 +86,7 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
     return AlertDialog(
       title: const Text('Novo usuário'),
       content: SizedBox(
-        width: 420,
+        width: dialogContentWidth(context),
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(
@@ -133,6 +134,7 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _perfil,
+                  isExpanded: true,
                   decoration:
                       const InputDecoration(labelText: 'Perfil de acesso', border: OutlineInputBorder()),
                   items: perfisAcesso.entries
@@ -143,10 +145,12 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String?>(
                   initialValue: _capituloId,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Capítulo', border: OutlineInputBorder()),
                   items: widget.capitulos
                       .map((c) => DropdownMenuItem<String?>(
-                          value: c.id, child: Text('${c.nome} nº ${c.numero}')))
+                          value: c.id,
+                          child: Text('${c.nome} nº ${c.numero}', overflow: TextOverflow.ellipsis)))
                       .toList(),
                   onChanged: (v) => setState(() => _capituloId = v),
                   validator: (v) => v == null ? 'Selecione o capítulo' : null,

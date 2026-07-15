@@ -1,11 +1,11 @@
 {
-    "name": "frontend",
-    "short_name": "frontend",
+    "name": "Conecta DeMolay",
+    "short_name": "Conecta DeMolay",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FBF7F6",
+    "theme_color": "#A6293A",
+    "description": "Rede social, agenda e financeiro do capítulo DeMolay.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

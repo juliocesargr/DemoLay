@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/error_state.dart';
 import 'create_finance_entry_dialog.dart';
 
@@ -162,7 +163,7 @@ class _LancamentosTabState extends State<_LancamentosTab> {
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(backgroundColor: context.statusColors.danger),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('Excluir'),
           ),
@@ -235,13 +236,16 @@ class _LancamentosTabState extends State<_LancamentosTab> {
                 if (_isAdminSemCapitulo) ...[
                   DropdownButtonFormField<String>(
                     initialValue: _capituloId,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Capítulo',
                       border: OutlineInputBorder(),
                       prefixIcon: Icon(Icons.shield_outlined),
                     ),
                     items: data.capitulos
-                        .map((c) => DropdownMenuItem(value: c.id, child: Text('${c.nome} nº ${c.numero}')))
+                        .map((c) => DropdownMenuItem(
+                            value: c.id,
+                            child: Text('${c.nome} nº ${c.numero}', overflow: TextOverflow.ellipsis)))
                         .toList(),
                     onChanged: _selectCapitulo,
                   ),
@@ -288,16 +292,17 @@ class _LancamentosTabState extends State<_LancamentosTab> {
           children: [
             Row(
               children: [
-                stat('Saldo', summary.saldo, summary.saldo >= 0 ? Colors.green : Colors.red),
-                stat('Receitas', summary.totalReceitas, Colors.green),
-                stat('Despesas', summary.totalDespesas, Colors.red),
+                stat('Saldo', summary.saldo,
+                    summary.saldo >= 0 ? context.statusColors.success : context.statusColors.danger),
+                stat('Receitas', summary.totalReceitas, context.statusColors.success),
+                stat('Despesas', summary.totalDespesas, context.statusColors.danger),
               ],
             ),
             const Divider(height: 24),
             Row(
               children: [
-                stat('A pagar', summary.totalAPagar, Colors.orange),
-                stat('A receber', summary.totalAReceber, Colors.blue),
+                stat('A pagar', summary.totalAPagar, context.statusColors.warning),
+                stat('A receber', summary.totalAReceber, context.statusColors.info),
                 const Expanded(child: SizedBox()),
               ],
             ),
@@ -351,7 +356,7 @@ class _LancamentosTabState extends State<_LancamentosTab> {
     final formatter = DateFormat('dd/MM/yyyy');
     final currency = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
     final isReceita = entry.isReceita;
-    final color = isReceita ? Colors.green : Colors.red;
+    final color = isReceita ? context.statusColors.success : context.statusColors.danger;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12.0),
@@ -468,14 +473,15 @@ class _MensalidadesTabState extends State<_MensalidadesTab> {
             itemBuilder: (context, index) {
               final due = dues[index];
               final isPago = due.status == 'Pago';
+              final statusColor = isPago ? context.statusColors.success : context.statusColors.warning;
               return Card(
                 margin: const EdgeInsets.only(bottom: 12.0),
                 child: ListTile(
                   leading: CircleAvatar(
-                    backgroundColor: isPago ? Colors.green[100] : Colors.orange[100],
+                    backgroundColor: statusColor.withValues(alpha: 0.15),
                     child: Icon(
                       isPago ? Icons.check_circle : Icons.pending,
-                      color: isPago ? Colors.green : Colors.orange,
+                      color: statusColor,
                     ),
                   ),
                   title: Text('Referente a ${due.mesReferencia}'),
@@ -495,7 +501,7 @@ class _MensalidadesTabState extends State<_MensalidadesTab> {
                       Text(
                         due.status,
                         style: TextStyle(
-                          color: isPago ? Colors.green : Colors.orange,
+                          color: statusColor,
                           fontSize: 12,
                         ),
                       ),

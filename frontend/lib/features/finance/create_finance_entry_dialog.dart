@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/widgets/responsive_dialog.dart';
 
 const List<String> categoriasReceita = ['Mensalidades', 'Doações', 'Eventos', 'Outros'];
 const List<String> categoriasDespesa = ['Eventos', 'Manutenção', 'Material', 'Taxas', 'Outros'];
@@ -96,7 +97,7 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
     return AlertDialog(
       title: const Text('Novo lançamento'),
       content: SizedBox(
-        width: 420,
+        width: dialogContentWidth(context),
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(
@@ -134,6 +135,7 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _categoria,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Categoria', border: OutlineInputBorder()),
                   items: _categorias.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                   onChanged: (v) => setState(() => _categoria = v ?? _categoria),
@@ -149,13 +151,15 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String?>(
                   initialValue: _eventoId,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Vincular a evento (opcional)',
                     border: OutlineInputBorder(),
                   ),
                   items: [
                     const DropdownMenuItem<String?>(value: null, child: Text('Nenhum')),
-                    ...widget.eventos.map((e) => DropdownMenuItem<String?>(value: e.id, child: Text(e.titulo))),
+                    ...widget.eventos.map((e) => DropdownMenuItem<String?>(
+                        value: e.id, child: Text(e.titulo, overflow: TextOverflow.ellipsis))),
                   ],
                   onChanged: (v) => setState(() => _eventoId = v),
                 ),

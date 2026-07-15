@@ -60,10 +60,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.shield,
                     size: 100,
-                    color: Colors.red,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(height: 32),
                   Text(

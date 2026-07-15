@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/error_state.dart';
 import 'create_event_dialog.dart';
 
@@ -146,14 +147,15 @@ IconData _iconeTipo(String tipo) {
   }
 }
 
-Color _corStatus(String status) {
+Color _corStatus(BuildContext context, String status) {
+  final colors = context.statusColors;
   switch (status) {
     case 'aprovado':
-      return Colors.green;
+      return colors.success;
     case 'rejeitado':
-      return Colors.red;
+      return colors.danger;
     default:
-      return Colors.orange;
+      return colors.warning;
   }
 }
 
@@ -164,7 +166,7 @@ class _StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cor = _corStatus(status);
+    final cor = _corStatus(context, status);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(color: cor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
@@ -298,7 +300,8 @@ class _AgendaTabState extends State<_AgendaTab> {
                         });
                       },
                       style: FilledButton.styleFrom(
-                        backgroundColor: isConfirmed ? Colors.green : Theme.of(context).colorScheme.primary,
+                        backgroundColor:
+                            isConfirmed ? context.statusColors.success : Theme.of(context).colorScheme.primary,
                       ),
                       icon: Icon(isConfirmed ? Icons.check : Icons.person_add),
                       label: Text(isConfirmed ? 'Confirmado' : 'Confirmar Presença'),
@@ -438,7 +441,7 @@ class _PendingApprovalTabState extends State<_PendingApprovalTab> {
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(backgroundColor: context.statusColors.danger),
             onPressed: () => Navigator.of(context).pop(motivoController.text.trim()),
             child: const Text('Rejeitar'),
           ),
