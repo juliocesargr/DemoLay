@@ -43,6 +43,7 @@ from app.routers.auth import router as auth_router
 from app.routers.events import router as events_router
 from app.routers.finance import router as finance_router
 from app.routers.social import router as social_router
+from app.routers.uploads import router as uploads_router
 
 
 @app.on_event("startup")
@@ -55,3 +56,4 @@ app.include_router(api_router, prefix="/api/v1", tags=["api"])
 app.include_router(social_router, prefix="/api/v1/social", tags=["social"])
 app.include_router(events_router, prefix="/api/v1/events", tags=["events"])
 app.include_router(finance_router, prefix="/api/v1/finance", tags=["finance"])
+app.include_router(uploads_router, prefix="/api/v1/uploads", tags=["uploads"])

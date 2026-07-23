@@ -123,6 +123,7 @@ class Evento {
   final Usuario? aprovadoPor;
   final DateTime? aprovadoEm;
   final String? motivoRejeicao;
+  final String? minhaPresenca;
 
   Evento({
     required this.id,
@@ -139,6 +140,7 @@ class Evento {
     this.aprovadoPor,
     this.aprovadoEm,
     this.motivoRejeicao,
+    this.minhaPresenca,
   });
 
   bool get isPendente => status == 'pendente';
@@ -176,6 +178,7 @@ class Evento {
       aprovadoEm:
           json['aprovado_em'] != null ? DateTime.parse(json['aprovado_em'] as String) : null,
       motivoRejeicao: json['motivo_rejeicao'] as String?,
+      minhaPresenca: json['minha_presenca'] as String?,
     );
   }
 }
@@ -409,6 +412,24 @@ class FinanceSummary {
       saldo: (json['saldo'] as num).toDouble(),
       totalAPagar: (json['total_a_pagar'] as num).toDouble(),
       totalAReceber: (json['total_a_receber'] as num).toDouble(),
+    );
+  }
+}
+
+const List<String> statusFrequenciaOpcoes = ['Presente', 'Falta Justificada', 'Falta Não Justificada'];
+
+/// Registro de frequência de um membro em um evento. [status] é `null`
+/// quando o membro ainda não teve a presença registrada.
+class PresencaEntry {
+  final Usuario usuario;
+  final String? status;
+
+  PresencaEntry({required this.usuario, this.status});
+
+  factory PresencaEntry.fromJson(Map<String, dynamic> json) {
+    return PresencaEntry(
+      usuario: Usuario.fromJson(json['usuario'] as Map<String, dynamic>),
+      status: json['status'] as String?,
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
@@ -12,10 +13,13 @@ const Map<String, String> tiposEvento = {
   'social': 'Evento Social',
 };
 
-/// Abre o formulário de cadastro de evento. Retorna o evento criado, ou
-/// `null` se o usuário cancelou.
-Future<Evento?> showCreateEventDialog(BuildContext context, List<Usuario> membros) {
-  return showDialog<Evento>(
+/// Abre o formulário de cadastro de evento. Permite selecionar mais de uma
+/// data no calendário para criar o mesmo evento em várias ocasiões de uma
+/// vez (ex.: uma reunião que se repete em datas específicas). Retorna a
+/// lista de eventos criados, ou `null` se o usuário cancelou sem criar
+/// nenhum.
+Future<List<Evento>?> showCreateEventDialog(BuildContext context, List<Usuario> membros) {
+  return showDialog<List<Evento>>(
     context: context,
     builder: (context) => CreateEventDialog(membros: membros),
   );
@@ -38,7 +42,8 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
   final _localController = TextEditingController();
   final _descricaoController = TextEditingController();
 
-  DateTime? _data;
+  final List<DateTime> _datas = [];
+  final List<Evento> _criados = [];
   TimeOfDay? _hora;
   String _tipo = 'reuniao_ordinaria';
   String? _responsavelId;
@@ -53,14 +58,24 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
     }
   }
 
-  Future<void> _pickDate() async {
+  Future<void> _addDate() async {
     final picked = await showDatePicker(
       context: context,
       initialDate: DateTime.now().add(const Duration(days: 1)),
       firstDate: DateTime.now(),
       lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
     );
-    if (picked != null) setState(() => _data = picked);
+    if (picked == null) return;
+    final jaExiste = _datas.any((d) => d.year == picked.year && d.month == picked.month && d.day == picked.day);
+    if (jaExiste) return;
+    setState(() {
+      _datas.add(picked);
+      _datas.sort();
+    });
+  }
+
+  void _removeDate(DateTime data) {
+    setState(() => _datas.remove(data));
   }
 
   Future<void> _pickTime() async {
@@ -70,8 +85,8 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_data == null || _hora == null || _responsavelId == null) {
-      setState(() => _erro = 'Preencha data, horário e responsável');
+    if (_datas.isEmpty || _hora == null || _responsavelId == null) {
+      setState(() => _erro = 'Preencha ao menos uma data, o horário e o responsável');
       return;
     }
 
@@ -80,25 +95,38 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
       _erro = null;
     });
 
-    try {
-      final hora =
-          '${_hora!.hour.toString().padLeft(2, '0')}:${_hora!.minute.toString().padLeft(2, '0')}:00';
-      final evento = await _api.createEvent(
-        AuthSession.instance.token!,
-        titulo: _tituloController.text.trim(),
-        descricao: _descricaoController.text.trim(),
-        data: _data!,
-        hora: hora,
-        local: _localController.text.trim(),
-        tipo: _tipo,
-        organizadorId: _responsavelId!,
-      );
-      if (mounted) Navigator.of(context).pop(evento);
-    } catch (e) {
-      setState(() => _erro = 'Erro ao salvar evento: $e');
-    } finally {
-      if (mounted) setState(() => _salvando = false);
+    final hora = '${_hora!.hour.toString().padLeft(2, '0')}:${_hora!.minute.toString().padLeft(2, '0')}:00';
+
+    // Cria um evento por data selecionada. As datas já criadas com sucesso
+    // saem da lista a cada iteração, então se algo falhar no meio do
+    // caminho, tentar salvar de novo só reenvia o que ainda falta — sem
+    // risco de duplicar os eventos já criados.
+    while (_datas.isNotEmpty) {
+      final data = _datas.first;
+      try {
+        final evento = await _api.createEvent(
+          AuthSession.instance.token!,
+          titulo: _tituloController.text.trim(),
+          descricao: _descricaoController.text.trim(),
+          data: data,
+          hora: hora,
+          local: _localController.text.trim(),
+          tipo: _tipo,
+          organizadorId: _responsavelId!,
+        );
+        _criados.add(evento);
+        setState(() => _datas.removeAt(0));
+      } catch (e) {
+        setState(() {
+          _erro =
+              'Erro ao criar evento de ${DateFormat('dd/MM/yyyy').format(data)}: $e. As datas restantes não foram enviadas — toque em Salvar para tentar de novo.';
+          _salvando = false;
+        });
+        return;
+      }
     }
+
+    if (mounted) Navigator.of(context).pop(_criados);
   }
 
   @override
@@ -120,32 +148,37 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
                   validator: (v) => (v == null || v.isEmpty) ? 'Informe o título' : null,
                 ),
                 const SizedBox(height: 12),
-                Row(
+                Text('Datas', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 4),
+                Text(
+                  'Selecione uma ou mais datas — o mesmo evento será criado em cada uma.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _pickDate,
-                        icon: const Icon(Icons.calendar_today, size: 18),
-                        label: Text(
-                          _data == null
-                              ? 'Data'
-                              : '${_data!.day.toString().padLeft(2, '0')}/${_data!.month.toString().padLeft(2, '0')}/${_data!.year}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                    for (final data in _datas)
+                      Chip(
+                        label: Text(DateFormat('dd/MM/yyyy').format(data)),
+                        onDeleted: () => _removeDate(data),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _pickTime,
-                        icon: const Icon(Icons.access_time, size: 18),
-                        label: Text(
-                          _hora == null ? 'Horário' : _hora!.format(context),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
+                    ActionChip(
+                      avatar: const Icon(Icons.add, size: 18),
+                      label: const Text('Adicionar data'),
+                      onPressed: _addDate,
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _pickTime,
+                  icon: const Icon(Icons.access_time, size: 18),
+                  label: Text(
+                    _hora == null ? 'Horário' : _hora!.format(context),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -193,13 +226,16 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_criados.isEmpty ? null : _criados),
+          child: Text(_criados.isEmpty ? 'Cancelar' : 'Concluir'),
+        ),
         FilledButton(
           onPressed: _salvando ? null : _save,
           child: _salvando
               ? const SizedBox(
                   width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Text('Salvar'),
+              : Text(_datas.length > 1 ? 'Salvar ${_datas.length} eventos' : 'Salvar'),
         ),
       ],
     );

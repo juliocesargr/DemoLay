@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Usado para tirar fotos ao criar uma publicação no Rolê DeMolay.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Usado para anexar fotos da galeria a uma publicação no Rolê DeMolay.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

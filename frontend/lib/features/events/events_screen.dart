@@ -9,7 +9,9 @@ import '../../core/theme/spacing.dart';
 import '../../core/widgets/content_width.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
+import 'attendance_screen.dart';
 import 'create_event_dialog.dart';
+import 'edit_event_dialog.dart';
 
 class EventsScreen extends StatefulWidget {
   const EventsScreen({super.key});
@@ -51,26 +53,38 @@ class _EventsScreenState extends State<EventsScreen> with SingleTickerProviderSt
     }
     if (!mounted) return;
 
-    final evento = await showCreateEventDialog(context, membros);
-    if (evento == null) return;
+    final eventos = await showCreateEventDialog(context, membros);
+    if (eventos == null || eventos.isEmpty) return;
     _agendaKey.currentState?.refresh();
-
     if (!mounted) return;
-    if (evento.isAprovado) {
-      await _askToPublish(evento);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Evento enviado para aprovação do Mestre Conselheiro.'),
+
+    final aprovados = eventos.where((e) => e.isAprovado).toList();
+    final pendentes = eventos.length - aprovados.length;
+
+    if (aprovados.isNotEmpty) {
+      await _askToPublish(aprovados);
+    }
+    if (pendentes > 0 && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+          pendentes == 1
+              ? '1 evento enviado para aprovação do Mestre Conselheiro.'
+              : '$pendentes eventos enviados para aprovação do Mestre Conselheiro.',
+        ),
       ));
     }
   }
 
-  Future<void> _askToPublish(Evento evento) async {
+  Future<void> _askToPublish(List<Evento> eventos) async {
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Publicar evento?'),
-        content: const Text('Deseja publicar este evento no feed do Rolê DeMolay?'),
+        title: Text(eventos.length > 1 ? 'Publicar eventos?' : 'Publicar evento?'),
+        content: Text(
+          eventos.length > 1
+              ? 'Deseja publicar estes ${eventos.length} eventos no feed do Rolê DeMolay?'
+              : 'Deseja publicar este evento no feed do Rolê DeMolay?',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Agora não')),
           FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Publicar')),
@@ -79,17 +93,23 @@ class _EventsScreenState extends State<EventsScreen> with SingleTickerProviderSt
     );
 
     if (confirmar == true) {
-      try {
-        await ApiClient().publishEventToFeed(AuthSession.instance.token!, evento.id);
-        if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('Evento publicado no Rolê DeMolay!')));
+      var falhas = 0;
+      for (final evento in eventos) {
+        try {
+          await ApiClient().publishEventToFeed(AuthSession.instance.token!, evento.id);
+        } catch (_) {
+          falhas++;
         }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text('Erro ao publicar: $e')));
-        }
+      }
+      if (mounted) {
+        final sucesso = eventos.length - falhas;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            falhas == 0
+                ? (sucesso > 1 ? '$sucesso eventos publicados no Rolê DeMolay!' : 'Evento publicado no Rolê DeMolay!')
+                : '$sucesso publicado(s), $falhas falharam ao publicar.',
+          ),
+        ));
       }
     }
   }
@@ -168,6 +188,39 @@ Color _corStatus(BuildContext context, String status) {
   }
 }
 
+/// Somente o administrador ou quem criou o evento pode editá-lo (o backend
+/// aplica a mesma regra, esta checagem é só para exibir/esconder o botão).
+bool _podeEditarEvento(Evento evento) {
+  final user = AuthSession.instance.currentUser;
+  return user != null && (user.perfilAcesso == 'admin' || user.id == evento.organizadorId);
+}
+
+/// Admin, Mestre Conselheiro ou quem organizou o evento podem abrir a
+/// chamada/registro de frequência (mesma regra do backend).
+bool _podeGerenciarFrequencia(Evento evento) {
+  final user = AuthSession.instance.currentUser;
+  if (user == null) return false;
+  return user.perfilAcesso == 'admin' ||
+      user.perfilAcesso == 'mestre_conselheiro' ||
+      user.id == evento.organizadorId;
+}
+
+Future<void> _abrirEdicaoEvento(BuildContext context, Evento evento, VoidCallback onSaved) async {
+  final api = ApiClient();
+  List<Usuario> membros;
+  try {
+    membros = await api.getUsers(AuthSession.instance.token!);
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro ao carregar membros: $e')));
+    }
+    return;
+  }
+  if (!context.mounted) return;
+  final atualizado = await showEditEventDialog(context, evento, membros);
+  if (atualizado != null) onSaved();
+}
+
 class _StatusBadge extends StatelessWidget {
   final String status;
 
@@ -209,7 +262,7 @@ class _AgendaTab extends StatefulWidget {
 class _AgendaTabState extends State<_AgendaTab> {
   final ApiClient _api = ApiClient();
   late Future<List<Evento>> _eventsFuture;
-  final Map<String, bool> _attendance = {};
+  final Map<String, String?> _presencaOverride = {};
 
   @override
   void initState() {
@@ -224,6 +277,28 @@ class _AgendaTabState extends State<_AgendaTab> {
   Future<void> _refresh() async {
     refresh();
     await _eventsFuture;
+  }
+
+  Future<void> _toggleAttendance(Evento event) async {
+    final atual = _presencaOverride.containsKey(event.id) ? _presencaOverride[event.id] : event.minhaPresenca;
+    final estavaConfirmado = atual == 'Presente';
+    setState(() => _presencaOverride[event.id] = estavaConfirmado ? null : 'Presente');
+    try {
+      if (estavaConfirmado) {
+        await _api.cancelMyAttendance(AuthSession.instance.token!, event.id);
+      } else {
+        await _api.confirmMyAttendance(AuthSession.instance.token!, event.id);
+      }
+    } catch (e) {
+      setState(() => _presencaOverride[event.id] = atual);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+    }
+  }
+
+  void _abrirFrequencia(Evento event) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => AttendanceScreen(evento: event)),
+    );
   }
 
   @override
@@ -261,7 +336,9 @@ class _AgendaTabState extends State<_AgendaTab> {
   Widget _buildEventCard(BuildContext context, Evento event) {
     final DateFormat dateFormatter = DateFormat('dd/MM/yyyy');
     final DateFormat timeFormatter = DateFormat('HH:mm');
-    final bool isConfirmed = _attendance[event.id] ?? false;
+    final presencaAtual =
+        _presencaOverride.containsKey(event.id) ? _presencaOverride[event.id] : event.minhaPresenca;
+    final bool isConfirmed = presencaAtual == 'Presente';
     final textTheme = Theme.of(context).textTheme;
 
     return Card(
@@ -280,6 +357,23 @@ class _AgendaTabState extends State<_AgendaTab> {
               style: textTheme.bodySmall,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_podeGerenciarFrequencia(event))
+                  IconButton(
+                    icon: const Icon(Icons.fact_check_outlined),
+                    tooltip: 'Frequência',
+                    onPressed: () => _abrirFrequencia(event),
+                  ),
+                if (_podeEditarEvento(event))
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    tooltip: 'Editar evento',
+                    onPressed: () => _abrirEdicaoEvento(context, event, refresh),
+                  ),
+              ],
             ),
           ),
           Padding(
@@ -316,11 +410,7 @@ class _AgendaTabState extends State<_AgendaTab> {
                         style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold, color: Colors.grey),
                       ),
                     FilledButton.icon(
-                      onPressed: () {
-                        setState(() {
-                          _attendance[event.id] = !isConfirmed;
-                        });
-                      },
+                      onPressed: () => _toggleAttendance(event),
                       style: FilledButton.styleFrom(
                         backgroundColor:
                             isConfirmed ? context.statusColors.success : Theme.of(context).colorScheme.primary,
@@ -401,7 +491,18 @@ class _MyEventsTabState extends State<_MyEventsTab> {
                       '${formatter.format(event.dataHora)}${event.motivoRejeicao != null ? '\nMotivo: ${event.motivoRejeicao}' : ''}',
                     ),
                     isThreeLine: event.motivoRejeicao != null,
-                    trailing: _StatusBadge(status: event.status),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _StatusBadge(status: event.status),
+                        if (_podeEditarEvento(event))
+                          IconButton(
+                            icon: const Icon(Icons.edit_outlined, size: 20),
+                            tooltip: 'Editar evento',
+                            onPressed: () => _abrirEdicaoEvento(context, event, _refresh),
+                          ),
+                      ],
+                    ),
                   ),
                 );
               },
@@ -532,6 +633,12 @@ class _PendingApprovalTabState extends State<_PendingApprovalTab> {
                           spacing: AppSpacing.sm,
                           runSpacing: AppSpacing.sm,
                           children: [
+                            if (_podeEditarEvento(event))
+                              OutlinedButton.icon(
+                                onPressed: () => _abrirEdicaoEvento(context, event, _refresh),
+                                icon: const Icon(Icons.edit_outlined, size: 18),
+                                label: const Text('Editar'),
+                              ),
                             OutlinedButton.icon(
                               onPressed: () => _reject(event),
                               icon: const Icon(Icons.close, size: 18),

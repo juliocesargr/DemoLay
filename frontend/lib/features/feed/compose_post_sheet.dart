@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
@@ -28,11 +31,46 @@ class ComposePostSheet extends StatefulWidget {
 
 class _ComposePostSheetState extends State<ComposePostSheet> {
   final ApiClient _api = ApiClient();
+  final ImagePicker _picker = ImagePicker();
   final TextEditingController _contentController = TextEditingController();
-  final TextEditingController _imageUrlController = TextEditingController();
-  bool _showImageField = false;
+
+  XFile? _imageFile;
+  Uint8List? _imageBytes;
   bool _sending = false;
+  bool _pickingImage = false;
   String? _error;
+
+  Future<void> _pickImage(ImageSource source) async {
+    setState(() => _pickingImage = true);
+    try {
+      final picked = await _picker.pickImage(source: source, maxWidth: 1920, imageQuality: 85);
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      setState(() {
+        _imageFile = picked;
+        _imageBytes = bytes;
+      });
+    } catch (e) {
+      setState(() => _error = 'Não foi possível acessar ${source == ImageSource.camera ? 'a câmera' : 'a galeria'}: $e');
+    } finally {
+      if (mounted) setState(() => _pickingImage = false);
+    }
+  }
+
+  void _removeImage() {
+    setState(() {
+      _imageFile = null;
+      _imageBytes = null;
+    });
+  }
+
+  String _guessMimeType(String filename) {
+    final lower = filename.toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.gif')) return 'image/gif';
+    return 'image/jpeg';
+  }
 
   Future<void> _publish() async {
     final texto = _contentController.text.trim();
@@ -46,10 +84,26 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
       _error = null;
     });
     try {
+      String? imagemUrl;
+      if (_imageBytes != null && _imageFile != null) {
+        final mimeType = _imageFile!.mimeType ?? _guessMimeType(_imageFile!.name);
+        try {
+          imagemUrl = await _api.uploadImage(
+            AuthSession.instance.token!,
+            _imageBytes!,
+            _imageFile!.name,
+            mimeType,
+          );
+        } catch (e) {
+          setState(() => _error = 'Erro ao enviar a foto: $e');
+          return;
+        }
+      }
+
       final post = await _api.createPost(
         AuthSession.instance.token!,
         texto,
-        imagemUrl: _imageUrlController.text.trim(),
+        imagemUrl: imagemUrl,
       );
       if (mounted) Navigator.of(context).pop(post);
     } catch (e) {
@@ -62,6 +116,7 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
   @override
   Widget build(BuildContext context) {
     final user = AuthSession.instance.currentUser;
+    final busy = _sending || _pickingImage;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SafeArea(
@@ -89,49 +144,79 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
                   IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.of(context).pop()),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.sm + 4),
               MentionTextField(
                 controller: _contentController,
                 hintText: 'Compartilhe algo com o capítulo... use @ para mencionar',
                 minLines: 3,
                 maxLines: 6,
               ),
-              if (_showImageField) ...[
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _imageUrlController,
-                  decoration: const InputDecoration(
-                    labelText: 'URL da imagem',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.image_outlined),
-                  ),
+              const SizedBox(height: AppSpacing.sm + 4),
+              if (_imageBytes != null)
+                Stack(
+                  alignment: Alignment.topRight,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.memory(
+                        _imageBytes!,
+                        width: double.infinity,
+                        height: 180,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(6.0),
+                      child: CircleAvatar(
+                        radius: 16,
+                        backgroundColor: Colors.black54,
+                        child: IconButton(
+                          icon: const Icon(Icons.close, size: 18, color: Colors.white),
+                          onPressed: busy ? null : _removeImage,
+                          tooltip: 'Remover foto',
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: busy ? null : () => _pickImage(ImageSource.camera),
+                        icon: const Icon(Icons.photo_camera_outlined),
+                        label: const Text('Câmera'),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: busy ? null : () => _pickImage(ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library_outlined),
+                        label: const Text('Galeria'),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
               if (_error != null) ...[
                 const SizedBox(height: 8),
                 Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ],
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  TextButton.icon(
-                    onPressed: () => setState(() => _showImageField = !_showImageField),
-                    icon: const Icon(Icons.image_outlined),
-                    label: Text(_showImageField ? 'Remover imagem' : 'Adicionar imagem'),
-                  ),
-                  const Spacer(),
-                  FilledButton.icon(
-                    onPressed: _sending ? null : _publish,
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                          )
-                        : const Icon(Icons.send),
-                    label: const Text('Publicar'),
-                  ),
-                ],
+              const SizedBox(height: AppSpacing.sm + 4),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.icon(
+                  onPressed: busy ? null : _publish,
+                  icon: _sending
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.send),
+                  label: const Text('Publicar'),
+                ),
               ),
             ],
           ),
@@ -143,7 +228,6 @@ class _ComposePostSheetState extends State<ComposePostSheet> {
   @override
   void dispose() {
     _contentController.dispose();
-    _imageUrlController.dispose();
     super.dispose();
   }
 }

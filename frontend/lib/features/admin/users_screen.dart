@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/spacing.dart';
 import '../../core/widgets/content_width.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
+import '../home/home_screen.dart';
 import 'create_chapter_dialog.dart';
 import 'create_user_dialog.dart';
+import 'edit_user_dialog.dart';
 
 class UsersScreen extends StatefulWidget {
   const UsersScreen({super.key});
@@ -22,6 +25,13 @@ class _UsersData {
   final List<Capitulo> capitulos;
 
   _UsersData(this.usuarios, this.capitulos);
+}
+
+void _goHome(BuildContext context) {
+  Navigator.of(context).pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => const HomeScreen()),
+    (route) => false,
+  );
 }
 
 class _UsersScreenState extends State<UsersScreen> {
@@ -72,10 +82,46 @@ class _UsersScreenState extends State<UsersScreen> {
     if (usuario != null) await _refresh();
   }
 
+  Future<void> _openEditUser(Usuario usuario, List<Capitulo> capitulos) async {
+    final atualizado = await showEditUserDialog(context, usuario, capitulos);
+    if (atualizado != null) await _refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Só o administrador pode gerenciar usuários. Essa tela só é alcançável
+    // pelo botão "Gerenciar usuários" (visível apenas para admin), mas a
+    // verificação também fica aqui como segunda barreira de segurança.
+    if (AuthSession.instance.currentUser?.perfilAcesso != 'admin') {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Gerenciar usuários'),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.home_outlined),
+              tooltip: 'Início',
+              onPressed: () => _goHome(context),
+            ),
+          ],
+        ),
+        body: const EmptyState(
+          icon: Icons.lock_outline,
+          message: 'Apenas o administrador pode gerenciar usuários.',
+        ),
+      );
+    }
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Gerenciar usuários')),
+      appBar: AppBar(
+        title: const Text('Gerenciar usuários'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.home_outlined),
+            tooltip: 'Início',
+            onPressed: () => _goHome(context),
+          ),
+        ],
+      ),
       floatingActionButton: FutureBuilder<_UsersData>(
         future: _future,
         builder: (context, snapshot) {
@@ -98,6 +144,7 @@ class _UsersScreenState extends State<UsersScreen> {
               return ErrorState(error: snapshot.error!, onRetry: _refresh);
             }
             final usuarios = snapshot.data!.usuarios;
+            final capitulos = snapshot.data!.capitulos;
             if (usuarios.isEmpty) {
               return const EmptyState(
                 icon: Icons.people_outline,
@@ -115,22 +162,63 @@ class _UsersScreenState extends State<UsersScreen> {
                 itemCount: usuarios.length,
                 itemBuilder: (context, index) {
                   final usuario = usuarios[index];
+                  final ativo = usuario.status == 'Ativo';
+                  final corStatus = ativo ? context.statusColors.success : context.statusColors.danger;
                   return Card(
                     margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
                     child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundImage:
-                            usuario.fotoUrl != null ? NetworkImage(usuario.fotoUrl!) : null,
-                        child: usuario.fotoUrl == null ? const Icon(Icons.person) : null,
+                      onTap: () => _openEditUser(usuario, capitulos),
+                      leading: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          CircleAvatar(
+                            backgroundImage:
+                                usuario.fotoUrl != null ? NetworkImage(usuario.fotoUrl!) : null,
+                            child: usuario.fotoUrl == null ? const Icon(Icons.person) : null,
+                          ),
+                          Positioned(
+                            right: -2,
+                            bottom: -2,
+                            child: Container(
+                              width: 14,
+                              height: 14,
+                              decoration: BoxDecoration(
+                                color: corStatus,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Theme.of(context).colorScheme.surface, width: 2),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      title: Text(usuario.nome, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(usuario.email, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      trailing: Chip(
-                        label: Text(
-                          usuario.tipoContaDescricao,
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                        visualDensity: VisualDensity.compact,
+                      title: Text(
+                        usuario.nome,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ativo ? null : const TextStyle(color: Colors.grey),
+                      ),
+                      subtitle: Text(
+                        ativo ? usuario.email : '${usuario.email} • Inativo',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ativo ? null : TextStyle(color: corStatus),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Chip(
+                            label: Text(
+                              usuario.tipoContaDescricao,
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.edit_outlined, size: 20),
+                            tooltip: 'Editar usuário',
+                            onPressed: () => _openEditUser(usuario, capitulos),
+                          ),
+                        ],
                       ),
                     ),
                   );

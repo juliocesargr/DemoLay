@@ -5,12 +5,38 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api_deps import get_current_user, require_mestre_ou_admin
-from app.db.models import Evento, SocialPost, Usuario
+from app.db.models import Evento, Presenca, SocialPost, Usuario
 from app.db.session import get_db
 from app.routers.social import _to_post_out
-from app.schemas import EventoIn, EventoOut, EventoRejectIn, SocialPostOut
+from app.schemas import (
+    STATUS_PRESENCA_VALIDOS,
+    EventoIn,
+    EventoOut,
+    EventoRejectIn,
+    EventoUpdate,
+    PresencaOut,
+    PresencaUpdate,
+    SocialPostOut,
+)
 
 router = APIRouter()
+
+
+def _com_minha_presenca(db: Session, eventos: list[Evento], current_user: Usuario) -> list[Evento]:
+    """Anexa a cada evento (atributo dinâmico, fora do modelo) o status de
+    presença do usuário logado, usado pelo botão 'Confirmar Presença'."""
+    if not eventos:
+        return eventos
+    ids = [e.id for e in eventos]
+    presencas = {
+        p.evento_id: p.status
+        for p in db.query(Presenca)
+        .filter(Presenca.evento_id.in_(ids), Presenca.usuario_id == current_user.id)
+        .all()
+    }
+    for evento in eventos:
+        evento.minha_presenca = presencas.get(evento.id)
+    return eventos
 
 
 @router.get("", response_model=list[EventoOut])
@@ -22,7 +48,8 @@ def list_events(
     query = db.query(Evento).filter(Evento.status == "aprovado")
     if current_user.capitulo_id is not None:
         query = query.filter(Evento.capitulo_id == current_user.capitulo_id)
-    return query.order_by(Evento.data).all()
+    eventos = query.order_by(Evento.data).all()
+    return _com_minha_presenca(db, eventos, current_user)
 
 
 @router.get("/mine", response_model=list[EventoOut])
@@ -32,12 +59,13 @@ def list_my_events(
 ):
     """Lista os eventos criados pelo próprio usuário, em qualquer status,
     para que ele acompanhe se foram aprovados/rejeitados."""
-    return (
+    eventos = (
         db.query(Evento)
         .filter(Evento.organizador_id == current_user.id)
         .order_by(Evento.criado_em.desc())
         .all()
     )
+    return _com_minha_presenca(db, eventos, current_user)
 
 
 @router.get("/pending", response_model=list[EventoOut])
@@ -90,6 +118,49 @@ def create_event(
         aprovado_em=datetime.now(timezone.utc) if auto_aprovado else None,
     )
     db.add(evento)
+    db.commit()
+    db.refresh(evento)
+    return evento
+
+
+@router.patch("/{event_id}", response_model=EventoOut)
+def update_event(
+    event_id: UUID,
+    payload: EventoUpdate,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Edita um evento. Restrito ao administrador ou ao usuário que criou
+    o evento (organizador)."""
+    evento = db.get(Evento, event_id)
+    if evento is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evento não encontrado")
+
+    pode_editar = current_user.perfil_acesso == "admin" or current_user.id == evento.organizador_id
+    if not pode_editar:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Somente o administrador ou quem criou o evento pode editá-lo",
+        )
+
+    dados = payload.model_dump(exclude_unset=True)
+
+    if "organizador_id" in dados:
+        responsavel = db.get(Usuario, dados["organizador_id"])
+        if responsavel is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Responsável inválido")
+
+    for field, value in dados.items():
+        setattr(evento, field, value)
+
+    # Um evento rejeitado que é editado volta para a fila de aprovação —
+    # trata a edição como um reenvio para nova análise do Mestre Conselheiro.
+    if evento.status == "rejeitado":
+        evento.status = "pendente"
+        evento.aprovado_por_id = None
+        evento.aprovado_em = None
+        evento.motivo_rejeicao = None
+
     db.commit()
     db.refresh(evento)
     return evento
@@ -175,3 +246,121 @@ def publish_event_to_feed(
     db.commit()
     db.refresh(post)
     return _to_post_out(post, current_user)
+
+
+def _get_event_or_404(db: Session, event_id: UUID) -> Evento:
+    evento = db.get(Evento, event_id)
+    if evento is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evento não encontrado")
+    return evento
+
+
+def _pode_gerenciar_frequencia(current_user: Usuario, evento: Evento) -> bool:
+    return current_user.perfil_acesso in ("admin", "mestre_conselheiro") or current_user.id == evento.organizador_id
+
+
+@router.get("/{event_id}/attendance", response_model=list[PresencaOut])
+def list_attendance(
+    event_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Registro de frequência: todos os membros do capítulo do evento, com
+    o status de presença já registrado (ou `null` se ainda não registrado).
+    Visível para Mestre Conselheiro, admin ou quem organizou o evento."""
+    evento = _get_event_or_404(db, event_id)
+    if not _pode_gerenciar_frequencia(current_user, evento):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Você não tem permissão para ver a frequência deste evento",
+        )
+
+    membros = (
+        db.query(Usuario)
+        .filter(Usuario.capitulo_id == evento.capitulo_id)
+        .order_by(Usuario.nome)
+        .all()
+    )
+    presencas = {p.usuario_id: p.status for p in evento.presencas}
+    return [PresencaOut(usuario=m, status=presencas.get(m.id)) for m in membros]
+
+
+@router.put("/{event_id}/attendance/{user_id}", response_model=PresencaOut)
+def set_attendance(
+    event_id: UUID,
+    user_id: UUID,
+    payload: PresencaUpdate,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Registra a frequência de um membro específico no evento (chamada de
+    presença). Restrito a Mestre Conselheiro, admin ou organizador."""
+    evento = _get_event_or_404(db, event_id)
+    if not _pode_gerenciar_frequencia(current_user, evento):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Você não tem permissão para registrar a frequência deste evento",
+        )
+    if payload.status not in STATUS_PRESENCA_VALIDOS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"status deve ser um de: {', '.join(STATUS_PRESENCA_VALIDOS)}",
+        )
+
+    membro = db.get(Usuario, user_id)
+    if membro is None or membro.capitulo_id != evento.capitulo_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Membro inválido")
+
+    presenca = (
+        db.query(Presenca)
+        .filter(Presenca.evento_id == event_id, Presenca.usuario_id == user_id)
+        .first()
+    )
+    if presenca is None:
+        presenca = Presenca(evento_id=event_id, usuario_id=user_id, status=payload.status)
+        db.add(presenca)
+    else:
+        presenca.status = payload.status
+    db.commit()
+    return PresencaOut(usuario=membro, status=presenca.status)
+
+
+@router.post("/{event_id}/attendance/me", response_model=PresencaOut)
+def confirm_my_attendance(
+    event_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Um membro confirma a própria presença no evento (RSVP)."""
+    _get_event_or_404(db, event_id)
+
+    presenca = (
+        db.query(Presenca)
+        .filter(Presenca.evento_id == event_id, Presenca.usuario_id == current_user.id)
+        .first()
+    )
+    if presenca is None:
+        presenca = Presenca(evento_id=event_id, usuario_id=current_user.id, status="Presente")
+        db.add(presenca)
+    else:
+        presenca.status = "Presente"
+    db.commit()
+    return PresencaOut(usuario=current_user, status=presenca.status)
+
+
+@router.delete("/{event_id}/attendance/me", status_code=status.HTTP_204_NO_CONTENT)
+def cancel_my_attendance(
+    event_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Um membro desfaz a própria confirmação de presença."""
+    _get_event_or_404(db, event_id)
+    presenca = (
+        db.query(Presenca)
+        .filter(Presenca.evento_id == event_id, Presenca.usuario_id == current_user.id)
+        .first()
+    )
+    if presenca is not None:
+        db.delete(presenca)
+        db.commit()

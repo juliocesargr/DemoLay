@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart' as http_parser;
 
 import '../models/models.dart';
 import 'api_exception.dart';
@@ -116,6 +117,43 @@ class ApiClient {
     return Usuario.fromJson(_decodeObject(response));
   }
 
+  /// Edita um usuário já cadastrado. Só os campos não-nulos são alterados.
+  /// Restrito a quem tem perfil_acesso == 'admin' no backend.
+  Future<Usuario> updateUser(
+    String token,
+    String userId, {
+    String? nome,
+    String? email,
+    String? nickname,
+    String? novaSenha,
+    String? perfilAcesso,
+    String? capituloId,
+    String? cargo,
+    String? cidade,
+    String? estado,
+    String? cidDemolay,
+    String? status,
+  }) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/users/$userId'),
+      headers: _authHeaders(token),
+      body: jsonEncode({
+        'nome': ?nome,
+        'email': ?email,
+        'nickname': ?nickname,
+        'nova_senha': ?novaSenha,
+        'perfil_acesso': ?perfilAcesso,
+        'capitulo_id': ?capituloId,
+        'cargo': ?cargo,
+        'cidade': ?cidade,
+        'estado': ?estado,
+        'cid_demolay': ?cidDemolay,
+        'status': ?status,
+      }),
+    );
+    return Usuario.fromJson(_decodeObject(response));
+  }
+
   Future<List<Capitulo>> listChapters(String token) async {
     final response = await http.get(
       Uri.parse('$baseUrl/chapters'),
@@ -165,6 +203,23 @@ class ApiClient {
       headers: _authHeaders(token),
     );
     return _decodeList(response).map((e) => SocialPost.fromJson(e)).toList();
+  }
+
+  /// Envia uma foto (ex.: tirada pela câmera ao compor uma publicação) e
+  /// retorna a URL pública permanente para usar em [createPost].
+  Future<String> uploadImage(String token, List<int> bytes, String filename, String mimeType) async {
+    final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/uploads/image'))
+      ..headers['Authorization'] = 'Bearer $token'
+      ..files.add(http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: filename,
+        contentType: http_parser.MediaType.parse(mimeType),
+      ));
+    final streamedResponse = await request.send();
+    final response = await http.Response.fromStream(streamedResponse);
+    final data = _decodeObject(response);
+    return data['url'] as String;
   }
 
   Future<SocialPost> createPost(
@@ -300,12 +355,89 @@ class ApiClient {
     return Evento.fromJson(_decodeObject(response));
   }
 
+  /// Edita um evento já cadastrado. Só os campos não-nulos são alterados.
+  /// Restrito ao admin ou a quem criou o evento.
+  Future<Evento> updateEvent(
+    String token,
+    String eventId, {
+    String? titulo,
+    String? descricao,
+    DateTime? data,
+    String? hora,
+    String? local,
+    String? tipo,
+    String? organizadorId,
+    int? limiteParticipantes,
+  }) async {
+    final dataStr = data == null
+        ? null
+        : '${data.year.toString().padLeft(4, '0')}-${data.month.toString().padLeft(2, '0')}-${data.day.toString().padLeft(2, '0')}';
+    final response = await http.patch(
+      Uri.parse('$baseUrl/events/$eventId'),
+      headers: _authHeaders(token),
+      body: jsonEncode({
+        'titulo': ?titulo,
+        'descricao': ?descricao,
+        'data': ?dataStr,
+        'hora': ?hora,
+        'local': ?local,
+        'tipo': ?tipo,
+        'organizador_id': ?organizadorId,
+        'limite_participantes': ?limiteParticipantes,
+      }),
+    );
+    return Evento.fromJson(_decodeObject(response));
+  }
+
   Future<SocialPost> publishEventToFeed(String token, String eventId) async {
     final response = await http.post(
       Uri.parse('$baseUrl/events/$eventId/publish'),
       headers: _authHeaders(token),
     );
     return SocialPost.fromJson(_decodeObject(response));
+  }
+
+  // ---------------------------------------------------------------------
+  // Frequência (registro de presença em eventos)
+  // ---------------------------------------------------------------------
+
+  /// Lista de todos os membros do capítulo com o status de presença no
+  /// evento (`null` = ainda não registrado). Só admin/mestre/organizador.
+  Future<List<PresencaEntry>> getAttendance(String token, String eventId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/events/$eventId/attendance'),
+      headers: _authHeaders(token),
+    );
+    return _decodeList(response).map((e) => PresencaEntry.fromJson(e)).toList();
+  }
+
+  /// Registra a presença de um membro específico (chamada/roll-call). Só
+  /// admin/mestre/organizador.
+  Future<PresencaEntry> setAttendance(String token, String eventId, String userId, String status) async {
+    final response = await http.put(
+      Uri.parse('$baseUrl/events/$eventId/attendance/$userId'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'status': status}),
+    );
+    return PresencaEntry.fromJson(_decodeObject(response));
+  }
+
+  /// O próprio usuário confirma presença no evento (RSVP).
+  Future<void> confirmMyAttendance(String token, String eventId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/events/$eventId/attendance/me'),
+      headers: _authHeaders(token),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) throw _errorFor(response);
+  }
+
+  /// O próprio usuário desfaz a confirmação de presença.
+  Future<void> cancelMyAttendance(String token, String eventId) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/events/$eventId/attendance/me'),
+      headers: _authHeaders(token),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) throw _errorFor(response);
   }
 
   // ---------------------------------------------------------------------

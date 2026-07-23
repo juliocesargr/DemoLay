@@ -15,6 +15,7 @@ from app.schemas import (
     MensalidadeOut,
     UsuarioIn,
     UsuarioOut,
+    UsuarioUpdate,
 )
 
 router = APIRouter()
@@ -85,6 +86,61 @@ def create_user(
         status="Ativo",
     )
     db.add(usuario)
+    db.commit()
+    db.refresh(usuario)
+    return usuario
+
+
+@router.patch("/users/{user_id}", response_model=UsuarioOut)
+def update_user(
+    user_id: UUID,
+    payload: UsuarioUpdate,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_admin),
+):
+    """Edita um usuário já cadastrado (perfil de acesso, capítulo, dados
+    pessoais, status, senha). Restrito ao administrador."""
+    usuario = db.get(Usuario, user_id)
+    if usuario is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuário não encontrado")
+
+    dados = payload.model_dump(exclude_unset=True)
+
+    if "perfil_acesso" in dados and dados["perfil_acesso"] not in PERFIS_VALIDOS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"perfil_acesso deve ser um de: {', '.join(PERFIS_VALIDOS)}",
+        )
+
+    if "email" in dados:
+        email = dados["email"].strip().lower()
+        existente = db.query(Usuario).filter(Usuario.email == email, Usuario.id != user_id).first()
+        if existente is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Já existe um usuário com este e-mail"
+            )
+        dados["email"] = email
+
+    if "nickname" in dados and dados["nickname"] is not None:
+        nickname = dados["nickname"].strip().lower()
+        existente = db.query(Usuario).filter(Usuario.nickname == nickname, Usuario.id != user_id).first()
+        if existente is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Já existe um usuário com este apelido"
+            )
+        dados["nickname"] = nickname
+
+    if "capitulo_id" in dados and dados["capitulo_id"] is not None:
+        if db.get(Capitulo, dados["capitulo_id"]) is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Capítulo inválido")
+
+    nova_senha = dados.pop("nova_senha", None)
+    if nova_senha:
+        usuario.senha_hash = hash_password(nova_senha)
+
+    for field, value in dados.items():
+        setattr(usuario, field, value)
+
     db.commit()
     db.refresh(usuario)
     return usuario

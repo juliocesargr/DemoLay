@@ -33,6 +33,12 @@ def login(credentials: LoginRequest, db: Session = Depends(get_db)):
             detail="E-mail/apelido ou senha inválidos",
         )
 
+    if user.status != "Ativo":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Esta conta está inativa. Fale com o administrador do seu capítulo.",
+        )
+
     access_token = create_access_token(subject=str(user.id))
     return Token(access_token=access_token, usuario=UsuarioOut.model_validate(user))
 

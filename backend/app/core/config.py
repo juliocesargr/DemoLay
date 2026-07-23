@@ -30,9 +30,19 @@ class Settings(BaseSettings):
     # automaticamente (ver app/main.py).
     allowed_origins: str = ""
 
+    # Usado para armazenar fotos enviadas nas publicações do Rolê DeMolay
+    # (Supabase Storage). Se vazio, o upload de imagens fica desabilitado.
+    supabase_url: str = ""
+    supabase_service_key: str = ""
+    supabase_storage_bucket: str = "post-images"
+
     @property
     def allowed_origins_list(self) -> list[str]:
         return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+    @property
+    def storage_configured(self) -> bool:
+        return bool(self.supabase_url and self.supabase_service_key)
 
 
 settings = Settings()

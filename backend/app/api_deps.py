@@ -30,6 +30,13 @@ def _resolve_user(token: str | None, db: Session) -> Usuario:
         raise credentials_exception
     if user is None:
         raise credentials_exception
+    if user.status != "Ativo":
+        # Se a conta foi desativada depois que o token foi emitido, corta o
+        # acesso imediatamente em vez de esperar o token expirar.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Esta conta está inativa. Fale com o administrador do seu capítulo.",
+        )
     return user
 
 

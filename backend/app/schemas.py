@@ -72,6 +72,23 @@ class UsuarioIn(BaseModel):
     foto_url: str | None = None
 
 
+class UsuarioUpdate(BaseModel):
+    """Todos os campos são opcionais: só os enviados são alterados."""
+
+    nome: str | None = None
+    email: EmailStr | None = None
+    nickname: str | None = None
+    nova_senha: str | None = None
+    perfil_acesso: str | None = None
+    capitulo_id: UUID | None = None
+    cargo: str | None = None
+    cidade: str | None = None
+    estado: str | None = None
+    cid_demolay: str | None = None
+    foto_url: str | None = None
+    status: str | None = None
+
+
 class EventoOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -90,6 +107,9 @@ class EventoOut(BaseModel):
     aprovado_por: UsuarioOut | None = None
     aprovado_em: datetime | None = None
     motivo_rejeicao: str | None = None
+    # Presença do próprio usuário logado neste evento (RSVP), não persistida
+    # no modelo — calculada na hora de montar a resposta.
+    minha_presenca: str | None = None
 
 
 class EventoIn(BaseModel):
@@ -103,8 +123,33 @@ class EventoIn(BaseModel):
     organizador_id: UUID
 
 
+class EventoUpdate(BaseModel):
+    """Todos os campos são opcionais: só os enviados são alterados."""
+
+    titulo: str | None = None
+    descricao: str | None = None
+    data: date | None = None
+    hora: time | None = None
+    local: str | None = None
+    limite_participantes: int | None = None
+    tipo: str | None = None
+    organizador_id: UUID | None = None
+
+
 class EventoRejectIn(BaseModel):
     motivo: str | None = None
+
+
+STATUS_PRESENCA_VALIDOS = ("Presente", "Falta Justificada", "Falta Não Justificada")
+
+
+class PresencaOut(BaseModel):
+    usuario: UsuarioOut
+    status: str | None = None  # None = ainda não registrado
+
+
+class PresencaUpdate(BaseModel):
+    status: str  # Presente | Falta Justificada | Falta Não Justificada
 
 
 class MensalidadeOut(BaseModel):
