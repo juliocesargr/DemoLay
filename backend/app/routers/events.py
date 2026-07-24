@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fpdf import FPDF
 from sqlalchemy.orm import Session
 
-from app.api_deps import get_current_user, require_mestre_ou_admin
+from app.api_deps import get_current_user, get_current_user_from_header_or_query, require_mestre_ou_admin
 from app.db.models import Evento, Presenca, SocialPost, Usuario
 from app.db.session import get_db
 from app.routers.social import _to_post_out
@@ -20,6 +21,25 @@ from app.schemas import (
 )
 
 router = APIRouter()
+
+
+def _resolve_capitulo(current_user: Usuario, capitulo_id: UUID | None) -> UUID | None:
+    """Resolve qual capítulo usar nas consultas de eventos. Membros/mestres
+    sempre usam o próprio capítulo; administradores sem capítulo fixo podem
+    escolher via `?capitulo_id=` (ex.: o capítulo selecionado na sessão)."""
+    if capitulo_id is not None and current_user.perfil_acesso == "admin":
+        return capitulo_id
+    return current_user.capitulo_id
+
+
+def _require_capitulo(current_user: Usuario, capitulo_id: UUID | None = None) -> UUID:
+    resolved = _resolve_capitulo(current_user, capitulo_id)
+    if resolved is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Selecione um capítulo para continuar",
+        )
+    return resolved
 
 
 def _com_minha_presenca(db: Session, eventos: list[Evento], current_user: Usuario) -> list[Evento]:
@@ -41,13 +61,17 @@ def _com_minha_presenca(db: Session, eventos: list[Evento], current_user: Usuari
 
 @router.get("", response_model=list[EventoOut])
 def list_events(
+    capitulo_id: UUID | None = None,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
     """Lista os eventos já aprovados do capítulo (agenda pública)."""
-    query = db.query(Evento).filter(Evento.status == "aprovado")
-    if current_user.capitulo_id is not None:
-        query = query.filter(Evento.capitulo_id == current_user.capitulo_id)
+    resolved_capitulo_id = _resolve_capitulo(current_user, capitulo_id)
+    if resolved_capitulo_id is None:
+        return []
+    query = db.query(Evento).filter(
+        Evento.status == "aprovado", Evento.capitulo_id == resolved_capitulo_id
+    )
     eventos = query.order_by(Evento.data).all()
     return _com_minha_presenca(db, eventos, current_user)
 
@@ -70,28 +94,29 @@ def list_my_events(
 
 @router.get("/pending", response_model=list[EventoOut])
 def list_pending_events(
+    capitulo_id: UUID | None = None,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_mestre_ou_admin),
 ):
     """Fila de aprovação: eventos pendentes do capítulo, visível apenas
     para Mestre Conselheiro ou administradores."""
-    query = db.query(Evento).filter(Evento.status == "pendente")
-    if current_user.capitulo_id is not None:
-        query = query.filter(Evento.capitulo_id == current_user.capitulo_id)
+    resolved_capitulo_id = _resolve_capitulo(current_user, capitulo_id)
+    if resolved_capitulo_id is None:
+        return []
+    query = db.query(Evento).filter(
+        Evento.status == "pendente", Evento.capitulo_id == resolved_capitulo_id
+    )
     return query.order_by(Evento.criado_em).all()
 
 
 @router.post("", response_model=EventoOut, status_code=status.HTTP_201_CREATED)
 def create_event(
     payload: EventoIn,
+    capitulo_id: UUID | None = None,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    if current_user.capitulo_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Usuário não está vinculado a um capítulo",
-        )
+    resolved_capitulo_id = _require_capitulo(current_user, capitulo_id)
 
     responsavel = db.get(Usuario, payload.organizador_id)
     if responsavel is None:
@@ -104,7 +129,7 @@ def create_event(
     auto_aprovado = current_user.perfil_acesso in ("admin", "mestre_conselheiro")
 
     evento = Evento(
-        capitulo_id=current_user.capitulo_id,
+        capitulo_id=resolved_capitulo_id,
         organizador_id=payload.organizador_id,
         titulo=payload.titulo,
         descricao=payload.descricao,
@@ -283,6 +308,81 @@ def list_attendance(
     )
     presencas = {p.usuario_id: p.status for p in evento.presencas}
     return [PresencaOut(usuario=m, status=presencas.get(m.id)) for m in membros]
+
+
+@router.get("/{event_id}/attendance/report")
+def get_attendance_report(
+    event_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user_from_header_or_query),
+):
+    """Gera o relatório de frequência do evento em PDF, com a lista de
+    membros e o status de presença de cada um."""
+    evento = _get_event_or_404(db, event_id)
+    if not _pode_gerenciar_frequencia(current_user, evento):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Você não tem permissão para ver a frequência deste evento",
+        )
+
+    membros = (
+        db.query(Usuario)
+        .filter(Usuario.capitulo_id == evento.capitulo_id)
+        .order_by(Usuario.nome)
+        .all()
+    )
+    presencas = {p.usuario_id: p.status for p in evento.presencas}
+
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.set_x(pdf.l_margin)
+    pdf.cell(pdf.epw, 12, "Relatório de Frequência - Conecta DeMolay", align="C")
+    pdf.ln(16)
+
+    pdf.set_font("Helvetica", "", 12)
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(pdf.epw, 8, f"Capítulo: {evento.capitulo.nome} nº {evento.capitulo.numero}")
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(pdf.epw, 8, f"Evento: {evento.titulo}")
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(pdf.epw, 8, f"Data: {evento.data.strftime('%d/%m/%Y')} às {evento.hora.strftime('%H:%M')}")
+    pdf.ln(6)
+
+    registrados = sum(1 for m in membros if presencas.get(m.id) is not None)
+    presentes = sum(1 for m in membros if presencas.get(m.id) == "Presente")
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(
+        pdf.epw,
+        8,
+        f"{presentes} presentes de {len(membros)} membros ({registrados} com frequência registrada)",
+    )
+    pdf.ln(4)
+
+    col_nome = pdf.epw * 0.65
+    col_status = pdf.epw * 0.35
+
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.set_x(pdf.l_margin)
+    pdf.cell(col_nome, 8, "Membro", border="B")
+    pdf.cell(col_status, 8, "Status", border="B")
+    pdf.ln(8)
+
+    pdf.set_font("Helvetica", "", 11)
+    for membro in membros:
+        status_membro = presencas.get(membro.id) or "Não registrado"
+        pdf.set_x(pdf.l_margin)
+        pdf.cell(col_nome, 8, membro.nome)
+        pdf.cell(col_status, 8, status_membro)
+        pdf.ln(8)
+
+    pdf_bytes = bytes(pdf.output())
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="frequencia-{evento.id}.pdf"'},
+    )
 
 
 @router.put("/{event_id}/attendance/{user_id}", response_model=PresencaOut)

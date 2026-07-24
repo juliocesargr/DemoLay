@@ -5,6 +5,7 @@ import '../../core/session/auth_session.dart';
 import '../../core/theme/spacing.dart';
 import '../admin/users_screen.dart';
 import '../auth/login_screen.dart';
+import '../auth/select_chapter_screen.dart';
 
 /// Exibe os dados da conta do usuário conectado, com destaque para o tipo
 /// de conta (`perfil_acesso`), conforme solicitado: ao clicar na conta, o
@@ -112,6 +113,19 @@ class AccountInfoContent extends StatelessWidget {
                 },
                 icon: const Icon(Icons.manage_accounts),
                 label: const Text('Gerenciar usuários'),
+              ),
+            ],
+            if (AuthSession.instance.precisaEscolherCapitulo) ...[
+              const SizedBox(height: AppSpacing.sm),
+              FilledButton.tonalIcon(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SelectChapterScreen()),
+                  );
+                },
+                icon: const Icon(Icons.swap_horiz),
+                label: const Text('Trocar capítulo'),
               ),
             ],
             const SizedBox(height: AppSpacing.lg),

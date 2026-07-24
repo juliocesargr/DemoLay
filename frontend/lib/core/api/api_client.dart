@@ -281,11 +281,11 @@ class ApiClient {
   // Agenda de Eventos
   // ---------------------------------------------------------------------
 
-  Future<List<Evento>> getEvents(String token) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/events'),
-      headers: _authHeaders(token),
+  Future<List<Evento>> getEvents(String token, {String? capituloId}) async {
+    final uri = Uri.parse('$baseUrl/events').replace(
+      queryParameters: capituloId != null ? {'capitulo_id': capituloId} : null,
     );
+    final response = await http.get(uri, headers: _authHeaders(token));
     return _decodeList(response).map((e) => Evento.fromJson(e)).toList();
   }
 
@@ -300,11 +300,11 @@ class ApiClient {
   }
 
   /// Fila de aprovação: só acessível para Mestre Conselheiro/admin.
-  Future<List<Evento>> getPendingEvents(String token) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/events/pending'),
-      headers: _authHeaders(token),
+  Future<List<Evento>> getPendingEvents(String token, {String? capituloId}) async {
+    final uri = Uri.parse('$baseUrl/events/pending').replace(
+      queryParameters: capituloId != null ? {'capitulo_id': capituloId} : null,
     );
+    final response = await http.get(uri, headers: _authHeaders(token));
     return _decodeList(response).map((e) => Evento.fromJson(e)).toList();
   }
 
@@ -335,11 +335,15 @@ class ApiClient {
     required String tipo,
     required String organizadorId,
     int? limiteParticipantes,
+    String? capituloId,
   }) async {
     final dataStr =
         '${data.year.toString().padLeft(4, '0')}-${data.month.toString().padLeft(2, '0')}-${data.day.toString().padLeft(2, '0')}';
+    final uri = Uri.parse('$baseUrl/events').replace(
+      queryParameters: capituloId != null ? {'capitulo_id': capituloId} : null,
+    );
     final response = await http.post(
-      Uri.parse('$baseUrl/events'),
+      uri,
       headers: _authHeaders(token),
       body: jsonEncode({
         'titulo': titulo,
@@ -420,6 +424,12 @@ class ApiClient {
       body: jsonEncode({'status': status}),
     );
     return PresencaEntry.fromJson(_decodeObject(response));
+  }
+
+  /// URL do PDF do relatório de frequência do evento. O token vai como
+  /// query param porque este link é aberto diretamente no navegador.
+  String attendanceReportUrl(String token, String eventId) {
+    return '$baseUrl/events/$eventId/attendance/report?access_token=$token';
   }
 
   /// O próprio usuário confirma presença no evento (RSVP).

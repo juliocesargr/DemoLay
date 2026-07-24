@@ -16,22 +16,40 @@ class AuthSession extends ChangeNotifier {
 
   String? _token;
   Usuario? _currentUser;
+  String? _selectedCapituloId;
 
   String? get token => _token;
   Usuario? get currentUser => _currentUser;
   bool get isAuthenticated => _token != null && _currentUser != null;
+
+  /// Só usuários sem capítulo fixo (administradores) precisam escolher um
+  /// capítulo ao entrar; para os demais, `capituloId` do próprio usuário já
+  /// resolve. Esse é o valor que todas as telas devem usar como "capítulo
+  /// ativo da sessão".
+  String? get effectiveCapituloId => _currentUser?.capituloId ?? _selectedCapituloId;
+
+  /// Só faz sentido escolher/trocar capítulo quando o usuário não tem um
+  /// capítulo fixo vinculado à própria conta.
+  bool get precisaEscolherCapitulo => _currentUser?.capituloId == null;
 
   /// [login] aceita e-mail ou apelido (nickname) cadastrado do usuário.
   Future<void> login(String login, String senha) async {
     final data = await _api.login(login, senha);
     _token = data['access_token'] as String;
     _currentUser = Usuario.fromJson(data['usuario'] as Map<String, dynamic>);
+    _selectedCapituloId = null;
+    notifyListeners();
+  }
+
+  void selectCapitulo(String capituloId) {
+    _selectedCapituloId = capituloId;
     notifyListeners();
   }
 
   void logout() {
     _token = null;
     _currentUser = null;
+    _selectedCapituloId = null;
     notifyListeners();
   }
 }

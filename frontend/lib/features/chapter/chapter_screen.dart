@@ -5,10 +5,8 @@ import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
 import '../../core/theme/spacing.dart';
 import '../../core/widgets/content_width.dart';
-import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
 import '../../core/widgets/section_title.dart';
-import '../admin/create_chapter_dialog.dart';
 import 'edit_chapter_dialog.dart';
 
 class ChapterScreen extends StatelessWidget {
@@ -16,107 +14,14 @@ class ChapterScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ownCapituloId = AuthSession.instance.currentUser?.capituloId;
-    if (ownCapituloId != null) {
-      return ChapterDetailView(capituloId: ownCapituloId);
+    // Membros/mestres sempre usam o próprio capítulo; administradores sem
+    // capítulo fixo usam o capítulo escolhido na tela inicial de sessão
+    // (ver AuthSession.effectiveCapituloId / SelectChapterScreen).
+    final capituloId = AuthSession.instance.effectiveCapituloId;
+    if (capituloId == null) {
+      return const Center(child: Text('Nenhum capítulo selecionado.'));
     }
-    // Só administradores ficam sem capítulo fixo (a conta principal
-    // supervisiona todos). Nesse caso mostramos a lista de capítulos com
-    // opção de criar um novo, em vez de uma tela vazia.
-    return const _ChapterPicker();
-  }
-}
-
-class _ChapterPicker extends StatefulWidget {
-  const _ChapterPicker();
-
-  @override
-  State<_ChapterPicker> createState() => _ChapterPickerState();
-}
-
-class _ChapterPickerState extends State<_ChapterPicker> {
-  final ApiClient _api = ApiClient();
-  late Future<List<Capitulo>> _future;
-
-  @override
-  void initState() {
-    super.initState();
-    _future = _api.listChapters(AuthSession.instance.token!);
-  }
-
-  Future<void> _refresh() async {
-    setState(() => _future = _api.listChapters(AuthSession.instance.token!));
-    await _future;
-  }
-
-  Future<void> _openCreateChapter() async {
-    final capitulo = await showCreateChapterDialog(context);
-    if (capitulo != null) await _refresh();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      floatingActionButton: FloatingActionButton(
-        onPressed: _openCreateChapter,
-        tooltip: 'Novo capítulo',
-        child: const Icon(Icons.add),
-      ),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: FutureBuilder<List<Capitulo>>(
-          future: _future,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return ErrorState(error: snapshot.error!, onRetry: _refresh);
-            }
-            final capitulos = snapshot.data ?? [];
-            if (capitulos.isEmpty) {
-              return const EmptyState(
-                icon: Icons.shield_outlined,
-                message: 'Nenhum capítulo cadastrado ainda. Toque no botão + para criar o primeiro.',
-              );
-            }
-            return ContentWidth(
-              child: ListView.builder(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.md,
-                  AppSpacing.md,
-                  AppSpacing.fabClearance,
-                ),
-                itemCount: capitulos.length,
-                itemBuilder: (context, index) {
-                  final capitulo = capitulos[index];
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
-                    child: ListTile(
-                      leading: const CircleAvatar(child: Icon(Icons.shield)),
-                      title: Text('${capitulo.nome} nº ${capitulo.numero}'),
-                      subtitle: Text('${capitulo.cidade} - ${capitulo.estado}'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => Scaffold(
-                              appBar: AppBar(title: Text(capitulo.nome)),
-                              body: ChapterDetailView(capituloId: capitulo.id),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
-            );
-          },
-        ),
-      ),
-    );
+    return ChapterDetailView(capituloId: capituloId);
   }
 }
 

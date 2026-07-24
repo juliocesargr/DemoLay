@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
@@ -50,6 +51,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     }
   }
 
+  Future<void> _abrirRelatorio() async {
+    final url = _api.attendanceReportUrl(AuthSession.instance.token!, widget.evento.id);
+    final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Não foi possível abrir o relatório')));
+    }
+  }
+
   Color _corStatus(BuildContext context, String? status) {
     switch (status) {
       case 'Presente':
@@ -66,7 +76,16 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Frequência — ${widget.evento.titulo}')),
+      appBar: AppBar(
+        title: Text('Frequência — ${widget.evento.titulo}'),
+        actions: [
+          IconButton(
+            onPressed: _abrirRelatorio,
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            tooltip: 'Gerar relatório PDF',
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: FutureBuilder<List<PresencaEntry>>(

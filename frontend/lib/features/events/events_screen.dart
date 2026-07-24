@@ -267,11 +267,11 @@ class _AgendaTabState extends State<_AgendaTab> {
   @override
   void initState() {
     super.initState();
-    _eventsFuture = _api.getEvents(AuthSession.instance.token!);
+    _eventsFuture = _api.getEvents(AuthSession.instance.token!, capituloId: AuthSession.instance.effectiveCapituloId);
   }
 
   void refresh() {
-    setState(() => _eventsFuture = _api.getEvents(AuthSession.instance.token!));
+    setState(() => _eventsFuture = _api.getEvents(AuthSession.instance.token!, capituloId: AuthSession.instance.effectiveCapituloId));
   }
 
   Future<void> _refresh() async {
@@ -532,11 +532,11 @@ class _PendingApprovalTabState extends State<_PendingApprovalTab> {
   @override
   void initState() {
     super.initState();
-    _future = _api.getPendingEvents(AuthSession.instance.token!);
+    _future = _api.getPendingEvents(AuthSession.instance.token!, capituloId: AuthSession.instance.effectiveCapituloId);
   }
 
   Future<void> _refresh() async {
-    setState(() => _future = _api.getPendingEvents(AuthSession.instance.token!));
+    setState(() => _future = _api.getPendingEvents(AuthSession.instance.token!, capituloId: AuthSession.instance.effectiveCapituloId));
     await _future;
   }
 

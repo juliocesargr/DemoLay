@@ -113,6 +113,7 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
           local: _localController.text.trim(),
           tipo: _tipo,
           organizadorId: _responsavelId!,
+          capituloId: AuthSession.instance.effectiveCapituloId,
         );
         _criados.add(evento);
         setState(() => _datas.removeAt(0));

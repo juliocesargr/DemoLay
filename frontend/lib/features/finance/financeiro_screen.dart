@@ -97,10 +97,9 @@ class _FinanceData {
   final List<LancamentoFinanceiro> entries;
   final FinanceSummary summary;
   final List<Evento> eventos;
-  final List<Capitulo> capitulos;
   final List<Usuario> membros;
 
-  _FinanceData(this.entries, this.summary, this.eventos, this.capitulos, this.membros);
+  _FinanceData(this.entries, this.summary, this.eventos, this.membros);
 }
 
 class _LancamentosTabState extends State<_LancamentosTab> {
@@ -110,48 +109,39 @@ class _LancamentosTabState extends State<_LancamentosTab> {
   String? _filtroTipo;
   String? _filtroStatus;
 
-  /// Não nulo para membros/mestres (o próprio capítulo). Para admins sem
-  /// capítulo fixo, começa nulo e é preenchido com o primeiro capítulo da
-  /// lista assim que ela carrega, com um seletor para trocar.
-  String? _capituloId;
-  bool get _isAdminSemCapitulo => AuthSession.instance.currentUser?.capituloId == null;
+  /// Capítulo ativo da sessão: o próprio, para membros/mestres, ou o
+  /// escolhido na tela inicial, para admins sem capítulo fixo.
+  String? get _capituloId => AuthSession.instance.effectiveCapituloId;
 
   @override
   void initState() {
     super.initState();
-    _capituloId = AuthSession.instance.currentUser?.capituloId;
     _future = _load();
   }
 
   Future<_FinanceData> _load() async {
     final token = AuthSession.instance.token!;
-    final capitulos = _isAdminSemCapitulo ? await _api.listChapters(token) : const <Capitulo>[];
-    if (_isAdminSemCapitulo && _capituloId == null && capitulos.isNotEmpty) {
-      _capituloId = capitulos.first.id;
-    }
+    final capituloId = _capituloId;
 
-    if (_capituloId == null) {
-      // Admin sem nenhum capítulo cadastrado ainda: não há o que buscar.
+    if (capituloId == null) {
       return _FinanceData(
         const [],
         FinanceSummary(totalReceitas: 0, totalDespesas: 0, saldo: 0, totalAPagar: 0, totalAReceber: 0),
         const [],
-        capitulos,
         const [],
       );
     }
 
     final results = await Future.wait([
-      _api.getFinanceEntries(token, capituloId: _capituloId, tipo: _filtroTipo, status: _filtroStatus),
-      _api.getFinanceSummary(token, capituloId: _capituloId),
-      _api.getEvents(token),
-      _api.getUsers(token, capituloId: _capituloId),
+      _api.getFinanceEntries(token, capituloId: capituloId, tipo: _filtroTipo, status: _filtroStatus),
+      _api.getFinanceSummary(token, capituloId: capituloId),
+      _api.getEvents(token, capituloId: capituloId),
+      _api.getUsers(token, capituloId: capituloId),
     ]);
     return _FinanceData(
       results[0] as List<LancamentoFinanceiro>,
       results[1] as FinanceSummary,
       results[2] as List<Evento>,
-      capitulos,
       results[3] as List<Usuario>,
     );
   }
@@ -159,13 +149,6 @@ class _LancamentosTabState extends State<_LancamentosTab> {
   Future<void> _refresh() async {
     setState(() => _future = _load());
     await _future;
-  }
-
-  void _selectCapitulo(String? capituloId) {
-    setState(() {
-      _capituloId = capituloId;
-      _future = _load();
-    });
   }
 
   Future<void> _openCreateEntry(List<Evento> eventos, List<Usuario> membros) async {
@@ -270,11 +253,10 @@ class _LancamentosTabState extends State<_LancamentosTab> {
         }
         final data = snapshot.data!;
 
-        if (_isAdminSemCapitulo && data.capitulos.isEmpty) {
+        if (_capituloId == null) {
           return const EmptyState(
             icon: Icons.attach_money,
-            message:
-                'Nenhum capítulo cadastrado ainda. Crie um capítulo na aba Capítulo para começar a lançar receitas e despesas.',
+            message: 'Nenhum capítulo selecionado.',
           );
         }
 
@@ -290,24 +272,6 @@ class _LancamentosTabState extends State<_LancamentosTab> {
               child: ListView(
                 padding: _listPadding,
                 children: [
-                  if (_isAdminSemCapitulo) ...[
-                    DropdownButtonFormField<String>(
-                      initialValue: _capituloId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Capítulo',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.shield_outlined),
-                      ),
-                      items: data.capitulos
-                          .map((c) => DropdownMenuItem(
-                              value: c.id,
-                              child: Text('${c.nome} nº ${c.numero}', overflow: TextOverflow.ellipsis)))
-                          .toList(),
-                      onChanged: _selectCapitulo,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
                   _buildSummaryCard(context, data.summary),
                   const SizedBox(height: AppSpacing.md),
                   _buildFilters(),
@@ -509,13 +473,6 @@ class _LancamentosTabState extends State<_LancamentosTab> {
 // Aba de dashboard (totais por categoria)
 // ---------------------------------------------------------------------------
 
-class _DashboardData {
-  final FinanceDashboard dashboard;
-  final List<Capitulo> capitulos;
-
-  _DashboardData(this.dashboard, this.capitulos);
-}
-
 class _DashboardTab extends StatefulWidget {
   const _DashboardTab();
 
@@ -525,53 +482,37 @@ class _DashboardTab extends StatefulWidget {
 
 class _DashboardTabState extends State<_DashboardTab> {
   final ApiClient _api = ApiClient();
-  late Future<_DashboardData> _future;
+  late Future<FinanceDashboard> _future;
 
-  String? _capituloId;
-  bool get _isAdminSemCapitulo => AuthSession.instance.currentUser?.capituloId == null;
+  String? get _capituloId => AuthSession.instance.effectiveCapituloId;
 
   @override
   void initState() {
     super.initState();
-    _capituloId = AuthSession.instance.currentUser?.capituloId;
     _future = _load();
   }
 
-  Future<_DashboardData> _load() async {
+  Future<FinanceDashboard> _load() async {
     final token = AuthSession.instance.token!;
-    final capitulos = _isAdminSemCapitulo ? await _api.listChapters(token) : const <Capitulo>[];
-    if (_isAdminSemCapitulo && _capituloId == null && capitulos.isNotEmpty) {
-      _capituloId = capitulos.first.id;
-    }
+    final capituloId = _capituloId;
 
-    if (_capituloId == null) {
-      return _DashboardData(
-        FinanceDashboard(
-          totalReceitas: 0,
-          totalDespesas: 0,
-          saldo: 0,
-          totalAPagar: 0,
-          totalAReceber: 0,
-          porCategoria: const [],
-        ),
-        capitulos,
+    if (capituloId == null) {
+      return FinanceDashboard(
+        totalReceitas: 0,
+        totalDespesas: 0,
+        saldo: 0,
+        totalAPagar: 0,
+        totalAReceber: 0,
+        porCategoria: const [],
       );
     }
 
-    final dashboard = await _api.getFinanceDashboard(token, capituloId: _capituloId);
-    return _DashboardData(dashboard, capitulos);
+    return _api.getFinanceDashboard(token, capituloId: capituloId);
   }
 
   Future<void> _refresh() async {
     setState(() => _future = _load());
     await _future;
-  }
-
-  void _selectCapitulo(String? capituloId) {
-    setState(() {
-      _capituloId = capituloId;
-      _future = _load();
-    });
   }
 
   Widget _stat(BuildContext context, String label, double value, Color color) {
@@ -595,7 +536,7 @@ class _DashboardTabState extends State<_DashboardTab> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<_DashboardData>(
+    return FutureBuilder<FinanceDashboard>(
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -604,13 +545,12 @@ class _DashboardTabState extends State<_DashboardTab> {
         if (snapshot.hasError) {
           return ErrorState(error: snapshot.error!, onRetry: _refresh);
         }
-        final data = snapshot.data!;
-        final dashboard = data.dashboard;
+        final dashboard = snapshot.data!;
 
-        if (_isAdminSemCapitulo && data.capitulos.isEmpty) {
+        if (_capituloId == null) {
           return const EmptyState(
             icon: Icons.bar_chart,
-            message: 'Nenhum capítulo cadastrado ainda.',
+            message: 'Nenhum capítulo selecionado.',
           );
         }
 
@@ -622,24 +562,6 @@ class _DashboardTabState extends State<_DashboardTab> {
             child: ListView(
               padding: _listPadding,
               children: [
-                if (_isAdminSemCapitulo) ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: _capituloId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Capítulo',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.shield_outlined),
-                    ),
-                    items: data.capitulos
-                        .map((c) => DropdownMenuItem(
-                            value: c.id,
-                            child: Text('${c.nome} nº ${c.numero}', overflow: TextOverflow.ellipsis)))
-                        .toList(),
-                    onChanged: _selectCapitulo,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(AppSpacing.md),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/session/auth_session.dart';
 import '../home/home_screen.dart';
+import 'select_chapter_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -33,8 +34,12 @@ class _LoginScreenState extends State<LoginScreen> {
         _passwordController.text,
       );
       if (!mounted) return;
+      final precisaEscolherCapitulo = AuthSession.instance.precisaEscolherCapitulo;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
+        MaterialPageRoute(
+          builder: (_) =>
+              precisaEscolherCapitulo ? const SelectChapterScreen() : const HomeScreen(),
+        ),
       );
     } on ApiException catch (e) {
       setState(() => _errorMessage = e.message);
