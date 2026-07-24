@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/api/api_exception.dart';
 import '../../core/session/auth_session.dart';
-import '../home/home_screen.dart';
 import 'select_chapter_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -34,12 +33,11 @@ class _LoginScreenState extends State<LoginScreen> {
         _passwordController.text,
       );
       if (!mounted) return;
-      final precisaEscolherCapitulo = AuthSession.instance.precisaEscolherCapitulo;
+      // Todo login passa pela seleção de capítulo: quem já tem um capítulo
+      // fixo só confirma o próprio; só o admin sem capítulo fixo escolhe
+      // entre vários (ver SelectChapterScreen).
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) =>
-              precisaEscolherCapitulo ? const SelectChapterScreen() : const HomeScreen(),
-        ),
+        MaterialPageRoute(builder: (_) => const SelectChapterScreen()),
       );
     } on ApiException catch (e) {
       setState(() => _errorMessage = e.message);
