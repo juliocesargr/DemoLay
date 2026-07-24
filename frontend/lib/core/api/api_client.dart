@@ -143,7 +143,12 @@ class ApiClient {
         'nickname': ?nickname,
         'nova_senha': ?novaSenha,
         'perfil_acesso': ?perfilAcesso,
-        'capitulo_id': ?capituloId,
+        // Diferente dos demais campos opcionais, `capitulo_id` precisa ser
+        // enviado mesmo quando `null` — é assim que se remove o vínculo de
+        // um usuário com um capítulo (torná-lo administrador sem capítulo
+        // fixo). Usar `?capituloId` aqui faria o backend simplesmente
+        // ignorar a mudança (PATCH só altera campos presentes no corpo).
+        'capitulo_id': capituloId,
         'cargo': ?cargo,
         'cidade': ?cidade,
         'estado': ?estado,

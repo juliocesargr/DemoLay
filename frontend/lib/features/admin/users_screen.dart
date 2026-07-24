@@ -56,30 +56,13 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Future<void> _openCreateUser(List<Capitulo> capitulos) async {
-    if (capitulos.isEmpty) {
-      final criar = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Nenhum capítulo cadastrado'),
-          content: const Text('Cadastre um capítulo antes de criar usuários.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Criar capítulo'),
-            ),
-          ],
-        ),
-      );
-      if (criar == true && mounted) {
-        final capitulo = await showCreateChapterDialog(context);
-        if (capitulo != null) await _refresh();
-      }
-      return;
-    }
-
     final usuario = await showCreateUserDialog(context, capitulos);
     if (usuario != null) await _refresh();
+  }
+
+  Future<void> _openCreateChapter() async {
+    final capitulo = await showCreateChapterDialog(context);
+    if (capitulo != null) await _refresh();
   }
 
   Future<void> _openEditUser(Usuario usuario, List<Capitulo> capitulos) async {
@@ -115,6 +98,11 @@ class _UsersScreenState extends State<UsersScreen> {
       appBar: AppBar(
         title: const Text('Gerenciar usuários'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.add_business_outlined),
+            tooltip: 'Novo capítulo',
+            onPressed: _openCreateChapter,
+          ),
           IconButton(
             icon: const Icon(Icons.home_outlined),
             tooltip: 'Início',

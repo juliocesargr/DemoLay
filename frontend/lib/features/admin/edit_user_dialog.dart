@@ -178,11 +178,15 @@ class _EditUserDialogState extends State<EditUserDialog> {
                   initialValue: _capituloId,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Capítulo', border: OutlineInputBorder()),
-                  items: widget.capitulos
-                      .map((c) => DropdownMenuItem<String?>(
-                          value: c.id,
-                          child: Text('${c.nome} nº ${c.numero}', overflow: TextOverflow.ellipsis)))
-                      .toList(),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Nenhum (administrador sem capítulo fixo)'),
+                    ),
+                    ...widget.capitulos.map((c) => DropdownMenuItem<String?>(
+                        value: c.id,
+                        child: Text('${c.nome} nº ${c.numero}', overflow: TextOverflow.ellipsis))),
+                  ],
                   onChanged: (v) => setState(() => _capituloId = v),
                 ),
                 const SizedBox(height: 12),
