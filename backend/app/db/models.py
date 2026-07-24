@@ -158,6 +158,7 @@ class LancamentoFinanceiro(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     capitulo_id = Column(UUID(as_uuid=True), ForeignKey("capitulos.id"))
     evento_id = Column(UUID(as_uuid=True), ForeignKey("eventos.id"), nullable=True)
+    usuario_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=True)
     criado_por_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
     tipo = Column(String, nullable=False)  # receita, despesa
     categoria = Column(String, nullable=False)
@@ -169,6 +170,15 @@ class LancamentoFinanceiro(Base):
     comprovante_url = Column(String, nullable=True)
     criado_em = Column(DateTime, default=datetime.utcnow)
 
+    # Quando a receita é gerada como um plano de mensalidades (várias
+    # parcelas de uma vez), todas as parcelas compartilham o mesmo
+    # `parcela_grupo_id`; `parcela_numero`/`parcela_total` guardam a posição
+    # de cada uma (ex.: "3/12") só para exibição.
+    parcela_grupo_id = Column(UUID(as_uuid=True), nullable=True)
+    parcela_numero = Column(Integer, nullable=True)
+    parcela_total = Column(Integer, nullable=True)
+
     capitulo = relationship("Capitulo")
     evento = relationship("Evento")
-    criado_por = relationship("Usuario")
+    usuario = relationship("Usuario", foreign_keys=[usuario_id])
+    criado_por = relationship("Usuario", foreign_keys=[criado_por_id])

@@ -217,6 +217,8 @@ class LancamentoFinanceiroOut(BaseModel):
     id: UUID
     capitulo_id: UUID
     evento_id: UUID | None = None
+    usuario_id: UUID | None = None
+    usuario: UsuarioOut | None = None
     criado_por_id: UUID
     tipo: str
     categoria: str
@@ -227,6 +229,14 @@ class LancamentoFinanceiroOut(BaseModel):
     data_pagamento: datetime | None = None
     comprovante_url: str | None = None
     criado_em: datetime
+    parcela_grupo_id: UUID | None = None
+    parcela_numero: int | None = None
+    parcela_total: int | None = None
+
+
+# Categoria que, quando é uma receita, exige vínculo com um usuário
+# cadastrado (a mensalidade é sempre de alguém específico).
+CATEGORIA_MENSALIDADE = "Mensalidades"
 
 
 class LancamentoFinanceiroIn(BaseModel):
@@ -236,11 +246,22 @@ class LancamentoFinanceiroIn(BaseModel):
     valor: float
     data_vencimento: date
     evento_id: UUID | None = None
+    usuario_id: UUID | None = None
     comprovante_url: str | None = None
 
 
 class LancamentoFinanceiroUpdate(BaseModel):
     status: str  # pago | recebido | pendente
+
+
+class ParcelasMensalidadeIn(BaseModel):
+    usuario_id: UUID
+    descricao: str
+    valor: float
+    quantidade_parcelas: int
+    mes_inicio: date  # vencimento da 1ª parcela; as seguintes somam 1 mês
+    categoria: str = CATEGORIA_MENSALIDADE
+    evento_id: UUID | None = None
 
 
 class FinanceSummaryOut(BaseModel):
@@ -249,6 +270,21 @@ class FinanceSummaryOut(BaseModel):
     saldo: float
     total_a_pagar: float
     total_a_receber: float
+
+
+class CategoriaSummaryOut(BaseModel):
+    tipo: str
+    categoria: str
+    total: float
+
+
+class FinanceDashboardOut(BaseModel):
+    total_receitas: float
+    total_despesas: float
+    saldo: float
+    total_a_pagar: float
+    total_a_receber: float
+    por_categoria: list[CategoriaSummaryOut]
 
 
 Token.model_rebuild()

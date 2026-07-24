@@ -481,6 +481,7 @@ class ApiClient {
     required DateTime dataVencimento,
     String? capituloId,
     String? eventoId,
+    String? usuarioId,
     String? comprovanteUrl,
   }) async {
     final dataStr =
@@ -498,6 +499,7 @@ class ApiClient {
         'valor': valor,
         'data_vencimento': dataStr,
         'evento_id': ?eventoId,
+        'usuario_id': ?usuarioId,
         if (comprovanteUrl != null && comprovanteUrl.isNotEmpty) 'comprovante_url': comprovanteUrl,
       }),
     );
@@ -525,6 +527,46 @@ class ApiClient {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw _errorFor(response);
     }
+  }
+
+  Future<FinanceDashboard> getFinanceDashboard(String token, {String? capituloId}) async {
+    final uri = Uri.parse('$baseUrl/finance/dashboard').replace(
+      queryParameters: capituloId != null ? {'capitulo_id': capituloId} : null,
+    );
+    final response = await http.get(uri, headers: _authHeaders(token));
+    return FinanceDashboard.fromJson(_decodeObject(response));
+  }
+
+  Future<List<LancamentoFinanceiro>> gerarParcelasMensalidade(
+    String token, {
+    required String usuarioId,
+    required String descricao,
+    required double valor,
+    required int quantidadeParcelas,
+    required DateTime mesInicio,
+    String categoria = 'Mensalidades',
+    String? capituloId,
+    String? eventoId,
+  }) async {
+    final dataStr =
+        '${mesInicio.year.toString().padLeft(4, '0')}-${mesInicio.month.toString().padLeft(2, '0')}-${mesInicio.day.toString().padLeft(2, '0')}';
+    final uri = Uri.parse('$baseUrl/finance/entries/parcelas').replace(
+      queryParameters: capituloId != null ? {'capitulo_id': capituloId} : null,
+    );
+    final response = await http.post(
+      uri,
+      headers: _authHeaders(token),
+      body: jsonEncode({
+        'usuario_id': usuarioId,
+        'descricao': descricao,
+        'valor': valor,
+        'quantidade_parcelas': quantidadeParcelas,
+        'mes_inicio': dataStr,
+        'categoria': categoria,
+        'evento_id': ?eventoId,
+      }),
+    );
+    return _decodeList(response).map((e) => LancamentoFinanceiro.fromJson(e)).toList();
   }
 
   /// URL do PDF do recibo. O token vai como query param porque este link é

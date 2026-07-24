@@ -1,3 +1,4 @@
+import uuid
 from datetime import date, datetime, timezone
 from uuid import UUID
 
@@ -9,13 +10,28 @@ from app.api_deps import get_current_user, get_current_user_from_header_or_query
 from app.db.models import LancamentoFinanceiro, Usuario
 from app.db.session import get_db
 from app.schemas import (
+    CATEGORIA_MENSALIDADE,
+    CategoriaSummaryOut,
+    FinanceDashboardOut,
     FinanceSummaryOut,
     LancamentoFinanceiroIn,
     LancamentoFinanceiroOut,
     LancamentoFinanceiroUpdate,
+    ParcelasMensalidadeIn,
 )
 
 router = APIRouter()
+
+
+def _require_admin(current_user: Usuario) -> None:
+    """Todo o módulo financeiro (lançamentos, dashboard, recibos) é restrito
+    a administradores — membros/mestres continuam vendo suas próprias
+    mensalidades pelo endpoint separado `/dues`, que não passa por aqui."""
+    if current_user.perfil_acesso != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas administradores podem acessar o financeiro",
+        )
 
 
 def _resolve_capitulo(current_user: Usuario, capitulo_id: UUID | None) -> UUID | None:
@@ -54,6 +70,7 @@ def list_entries(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    _require_admin(current_user)
     resolved_capitulo_id = _resolve_capitulo(current_user, capitulo_id)
     if resolved_capitulo_id is None:
         return []
@@ -82,6 +99,7 @@ def get_summary(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    _require_admin(current_user)
     resolved_capitulo_id = _resolve_capitulo(current_user, capitulo_id)
     if resolved_capitulo_id is None:
         return FinanceSummaryOut(
@@ -108,6 +126,127 @@ def get_summary(
     )
 
 
+@router.get("/dashboard", response_model=FinanceDashboardOut)
+def get_dashboard(
+    capitulo_id: UUID | None = None,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    _require_admin(current_user)
+    resolved_capitulo_id = _resolve_capitulo(current_user, capitulo_id)
+    if resolved_capitulo_id is None:
+        return FinanceDashboardOut(
+            total_receitas=0,
+            total_despesas=0,
+            saldo=0,
+            total_a_pagar=0,
+            total_a_receber=0,
+            por_categoria=[],
+        )
+
+    entries = (
+        db.query(LancamentoFinanceiro)
+        .filter(LancamentoFinanceiro.capitulo_id == resolved_capitulo_id)
+        .all()
+    )
+
+    total_receitas = sum(e.valor for e in entries if e.tipo == "receita" and e.status == "recebido")
+    total_despesas = sum(e.valor for e in entries if e.tipo == "despesa" and e.status == "pago")
+    total_a_receber = sum(e.valor for e in entries if e.tipo == "receita" and e.status == "pendente")
+    total_a_pagar = sum(e.valor for e in entries if e.tipo == "despesa" and e.status == "pendente")
+
+    totais_por_categoria: dict[tuple[str, str], float] = {}
+    for e in entries:
+        chave = (e.tipo, e.categoria)
+        totais_por_categoria[chave] = totais_por_categoria.get(chave, 0) + e.valor
+
+    por_categoria = [
+        CategoriaSummaryOut(tipo=tipo, categoria=categoria, total=total)
+        for (tipo, categoria), total in sorted(totais_por_categoria.items(), key=lambda kv: -kv[1])
+    ]
+
+    return FinanceDashboardOut(
+        total_receitas=total_receitas,
+        total_despesas=total_despesas,
+        saldo=total_receitas - total_despesas,
+        total_a_pagar=total_a_pagar,
+        total_a_receber=total_a_receber,
+        por_categoria=por_categoria,
+    )
+
+
+def _add_month(d: date) -> date:
+    """Soma 1 mês a `d`, ajustando o dia se o mês seguinte for mais curto
+    (ex.: 31/01 -> 28 ou 29/02)."""
+    import calendar
+
+    ano = d.year + (d.month // 12)
+    mes = d.month % 12 + 1
+    ultimo_dia = calendar.monthrange(ano, mes)[1]
+    return date(ano, mes, min(d.day, ultimo_dia))
+
+
+@router.post(
+    "/entries/parcelas",
+    response_model=list[LancamentoFinanceiroOut],
+    status_code=status.HTTP_201_CREATED,
+)
+def create_parcelas_mensalidade(
+    payload: ParcelasMensalidadeIn,
+    capitulo_id: UUID | None = None,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Gera um plano de mensalidades: N receitas mensais, uma por mês a
+    partir de `mes_inicio`, todas vinculadas ao mesmo usuário e agrupadas
+    por `parcela_grupo_id` (cada parcela é dada baixa individualmente pelo
+    endpoint de atualização de status já existente)."""
+    _require_admin(current_user)
+    resolved_capitulo_id = _require_capitulo(current_user, capitulo_id)
+
+    if payload.quantidade_parcelas < 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Quantidade de parcelas deve ser pelo menos 1",
+        )
+
+    membro = db.get(Usuario, payload.usuario_id)
+    if membro is None or membro.capitulo_id != resolved_capitulo_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Usuário inválido para este capítulo",
+        )
+
+    grupo_id = uuid.uuid4()
+    vencimento = payload.mes_inicio
+    parcelas = []
+    for numero in range(1, payload.quantidade_parcelas + 1):
+        parcelas.append(
+            LancamentoFinanceiro(
+                capitulo_id=resolved_capitulo_id,
+                evento_id=payload.evento_id,
+                usuario_id=payload.usuario_id,
+                criado_por_id=current_user.id,
+                tipo="receita",
+                categoria=payload.categoria,
+                descricao=payload.descricao,
+                valor=payload.valor,
+                data_vencimento=vencimento,
+                status="pendente",
+                parcela_grupo_id=grupo_id,
+                parcela_numero=numero,
+                parcela_total=payload.quantidade_parcelas,
+            )
+        )
+        vencimento = _add_month(vencimento)
+
+    db.add_all(parcelas)
+    db.commit()
+    for p in parcelas:
+        db.refresh(p)
+    return parcelas
+
+
 @router.post("/entries", response_model=LancamentoFinanceiroOut, status_code=status.HTTP_201_CREATED)
 def create_entry(
     payload: LancamentoFinanceiroIn,
@@ -115,6 +254,7 @@ def create_entry(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    _require_admin(current_user)
     resolved_capitulo_id = _require_capitulo(current_user, capitulo_id)
     if payload.tipo not in ("receita", "despesa"):
         raise HTTPException(
@@ -122,9 +262,28 @@ def create_entry(
             detail="Tipo deve ser 'receita' ou 'despesa'",
         )
 
+    # Receita de mensalidade é sempre referente a um membro específico —
+    # sem vincular a um usuário cadastrado, não faz sentido registrar o
+    # lançamento (não daria pra saber de quem é a mensalidade).
+    if payload.tipo == "receita" and payload.categoria == CATEGORIA_MENSALIDADE:
+        if payload.usuario_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Receitas de mensalidade precisam estar vinculadas a um usuário cadastrado",
+            )
+
+    if payload.usuario_id is not None:
+        membro = db.get(Usuario, payload.usuario_id)
+        if membro is None or membro.capitulo_id != resolved_capitulo_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Usuário inválido para este capítulo",
+            )
+
     entry = LancamentoFinanceiro(
         capitulo_id=resolved_capitulo_id,
         evento_id=payload.evento_id,
+        usuario_id=payload.usuario_id,
         criado_por_id=current_user.id,
         tipo=payload.tipo,
         categoria=payload.categoria,
@@ -147,6 +306,7 @@ def update_entry_status(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    _require_admin(current_user)
     entry = db.get(LancamentoFinanceiro, entry_id)
     if entry is None or not _pode_acessar_lancamento(current_user, entry):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lançamento não encontrado")
@@ -167,6 +327,7 @@ def delete_entry(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    _require_admin(current_user)
     entry = db.get(LancamentoFinanceiro, entry_id)
     if entry is None or not _pode_acessar_lancamento(current_user, entry):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lançamento não encontrado")
@@ -180,6 +341,7 @@ def get_receipt(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user_from_header_or_query),
 ):
+    _require_admin(current_user)
     entry = db.get(LancamentoFinanceiro, entry_id)
     if entry is None or not _pode_acessar_lancamento(current_user, entry):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lançamento não encontrado")

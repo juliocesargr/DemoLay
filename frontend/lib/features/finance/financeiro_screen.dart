@@ -11,6 +11,7 @@ import '../../core/widgets/content_width.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
 import 'create_finance_entry_dialog.dart';
+import 'gerar_parcelas_dialog.dart';
 
 class FinanceiroScreen extends StatefulWidget {
   const FinanceiroScreen({super.key});
@@ -22,10 +23,15 @@ class FinanceiroScreen extends StatefulWidget {
 class _FinanceiroScreenState extends State<FinanceiroScreen> with SingleTickerProviderStateMixin {
   late final TabController _tabController;
 
+  /// O módulo financeiro (lançamentos, geração de mensalidades, dashboard)
+  /// é restrito a administradores. Membros/mestres continuam vendo só suas
+  /// próprias mensalidades, na aba "Minhas Mensalidades".
+  bool get _isAdmin => AuthSession.instance.currentUser?.perfilAcesso == 'admin';
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: _isAdmin ? 3 : 1, vsync: this);
   }
 
   @override
@@ -36,6 +42,17 @@ class _FinanceiroScreenState extends State<FinanceiroScreen> with SingleTickerPr
 
   @override
   Widget build(BuildContext context) {
+    final tabs = _isAdmin
+        ? const [
+            Tab(text: 'Lançamentos'),
+            Tab(text: 'Dashboard'),
+            Tab(text: 'Minhas Mensalidades'),
+          ]
+        : const [Tab(text: 'Minhas Mensalidades')];
+    final views = _isAdmin
+        ? const [_LancamentosTab(), _DashboardTab(), _MensalidadesTab()]
+        : const [_MensalidadesTab()];
+
     return Column(
       children: [
         Material(
@@ -43,19 +60,13 @@ class _FinanceiroScreenState extends State<FinanceiroScreen> with SingleTickerPr
           elevation: 1,
           child: TabBar(
             controller: _tabController,
-            tabs: const [
-              Tab(text: 'Lançamentos'),
-              Tab(text: 'Minhas Mensalidades'),
-            ],
+            tabs: tabs,
           ),
         ),
         Expanded(
           child: TabBarView(
             controller: _tabController,
-            children: const [
-              _LancamentosTab(),
-              _MensalidadesTab(),
-            ],
+            children: views,
           ),
         ),
       ],
@@ -87,8 +98,9 @@ class _FinanceData {
   final FinanceSummary summary;
   final List<Evento> eventos;
   final List<Capitulo> capitulos;
+  final List<Usuario> membros;
 
-  _FinanceData(this.entries, this.summary, this.eventos, this.capitulos);
+  _FinanceData(this.entries, this.summary, this.eventos, this.capitulos, this.membros);
 }
 
 class _LancamentosTabState extends State<_LancamentosTab> {
@@ -125,6 +137,7 @@ class _LancamentosTabState extends State<_LancamentosTab> {
         FinanceSummary(totalReceitas: 0, totalDespesas: 0, saldo: 0, totalAPagar: 0, totalAReceber: 0),
         const [],
         capitulos,
+        const [],
       );
     }
 
@@ -132,12 +145,14 @@ class _LancamentosTabState extends State<_LancamentosTab> {
       _api.getFinanceEntries(token, capituloId: _capituloId, tipo: _filtroTipo, status: _filtroStatus),
       _api.getFinanceSummary(token, capituloId: _capituloId),
       _api.getEvents(token),
+      _api.getUsers(token, capituloId: _capituloId),
     ]);
     return _FinanceData(
       results[0] as List<LancamentoFinanceiro>,
       results[1] as FinanceSummary,
       results[2] as List<Evento>,
       capitulos,
+      results[3] as List<Usuario>,
     );
   }
 
@@ -153,9 +168,44 @@ class _LancamentosTabState extends State<_LancamentosTab> {
     });
   }
 
-  Future<void> _openCreateEntry(List<Evento> eventos) async {
-    final entry = await showCreateFinanceEntryDialog(context, eventos, capituloId: _capituloId);
+  Future<void> _openCreateEntry(List<Evento> eventos, List<Usuario> membros) async {
+    final entry = await showCreateFinanceEntryDialog(context, eventos, capituloId: _capituloId, membros: membros);
     if (entry != null) await _refresh();
+  }
+
+  Future<void> _openGerarParcelas(List<Usuario> membros) async {
+    final parcelas = await showGerarParcelasDialog(context, membros, capituloId: _capituloId);
+    if (parcelas != null) await _refresh();
+  }
+
+  Future<void> _showFabMenu(BuildContext context, _FinanceData data) async {
+    final escolha = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('Novo lançamento'),
+              onTap: () => Navigator.of(context).pop('lancamento'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.event_repeat),
+              title: const Text('Gerar mensalidades'),
+              subtitle: const Text('Cria várias parcelas de mensalidade para um membro'),
+              onTap: () => Navigator.of(context).pop('parcelas'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || escolha == null) return;
+    if (escolha == 'lancamento') {
+      await _openCreateEntry(data.eventos, data.membros);
+    } else if (escolha == 'parcelas') {
+      await _openGerarParcelas(data.membros);
+    }
   }
 
   Future<void> _markAs(LancamentoFinanceiro entry, String status) async {
@@ -230,8 +280,8 @@ class _LancamentosTabState extends State<_LancamentosTab> {
 
         return Scaffold(
           floatingActionButton: FloatingActionButton(
-            onPressed: () => _openCreateEntry(data.eventos),
-            tooltip: 'Novo lançamento',
+            onPressed: () => _showFabMenu(context, data),
+            tooltip: 'Novo',
             child: const Icon(Icons.add),
           ),
           body: RefreshIndicator(
@@ -404,6 +454,13 @@ class _LancamentosTabState extends State<_LancamentosTab> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      if (entry.usuario != null)
+                        Text(
+                          'Referente a: ${entry.usuario!.nome}${entry.isParcela ? ' • Parcela ${entry.parcelaNumero}/${entry.parcelaTotal}' : ''}',
+                          style: textTheme.bodySmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                     ],
                   ),
                 ),
@@ -444,6 +501,203 @@ class _LancamentosTabState extends State<_LancamentosTab> {
           ],
         ),
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Aba de dashboard (totais por categoria)
+// ---------------------------------------------------------------------------
+
+class _DashboardData {
+  final FinanceDashboard dashboard;
+  final List<Capitulo> capitulos;
+
+  _DashboardData(this.dashboard, this.capitulos);
+}
+
+class _DashboardTab extends StatefulWidget {
+  const _DashboardTab();
+
+  @override
+  State<_DashboardTab> createState() => _DashboardTabState();
+}
+
+class _DashboardTabState extends State<_DashboardTab> {
+  final ApiClient _api = ApiClient();
+  late Future<_DashboardData> _future;
+
+  String? _capituloId;
+  bool get _isAdminSemCapitulo => AuthSession.instance.currentUser?.capituloId == null;
+
+  @override
+  void initState() {
+    super.initState();
+    _capituloId = AuthSession.instance.currentUser?.capituloId;
+    _future = _load();
+  }
+
+  Future<_DashboardData> _load() async {
+    final token = AuthSession.instance.token!;
+    final capitulos = _isAdminSemCapitulo ? await _api.listChapters(token) : const <Capitulo>[];
+    if (_isAdminSemCapitulo && _capituloId == null && capitulos.isNotEmpty) {
+      _capituloId = capitulos.first.id;
+    }
+
+    if (_capituloId == null) {
+      return _DashboardData(
+        FinanceDashboard(
+          totalReceitas: 0,
+          totalDespesas: 0,
+          saldo: 0,
+          totalAPagar: 0,
+          totalAReceber: 0,
+          porCategoria: const [],
+        ),
+        capitulos,
+      );
+    }
+
+    final dashboard = await _api.getFinanceDashboard(token, capituloId: _capituloId);
+    return _DashboardData(dashboard, capitulos);
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _future = _load());
+    await _future;
+  }
+
+  void _selectCapitulo(String? capituloId) {
+    setState(() {
+      _capituloId = capituloId;
+      _future = _load();
+    });
+  }
+
+  Widget _stat(BuildContext context, String label, double value, Color color) {
+    final textTheme = Theme.of(context).textTheme;
+    final formatter = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+    return Expanded(
+      child: Column(
+        children: [
+          Text(label, style: textTheme.labelSmall?.copyWith(color: Colors.grey)),
+          const SizedBox(height: 4),
+          Text(
+            formatter.format(value),
+            style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold, color: color),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_DashboardData>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return ErrorState(error: snapshot.error!, onRetry: _refresh);
+        }
+        final data = snapshot.data!;
+        final dashboard = data.dashboard;
+
+        if (_isAdminSemCapitulo && data.capitulos.isEmpty) {
+          return const EmptyState(
+            icon: Icons.bar_chart,
+            message: 'Nenhum capítulo cadastrado ainda.',
+          );
+        }
+
+        final currency = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+
+        return RefreshIndicator(
+          onRefresh: _refresh,
+          child: ContentWidth(
+            child: ListView(
+              padding: _listPadding,
+              children: [
+                if (_isAdminSemCapitulo) ...[
+                  DropdownButtonFormField<String>(
+                    initialValue: _capituloId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Capítulo',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.shield_outlined),
+                    ),
+                    items: data.capitulos
+                        .map((c) => DropdownMenuItem(
+                            value: c.id,
+                            child: Text('${c.nome} nº ${c.numero}', overflow: TextOverflow.ellipsis)))
+                        .toList(),
+                    onChanged: _selectCapitulo,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            _stat(context, 'Saldo', dashboard.saldo,
+                                dashboard.saldo >= 0 ? context.statusColors.success : context.statusColors.danger),
+                            _stat(context, 'Receitas', dashboard.totalReceitas, context.statusColors.success),
+                            _stat(context, 'Despesas', dashboard.totalDespesas, context.statusColors.danger),
+                          ],
+                        ),
+                        const Divider(height: AppSpacing.lg),
+                        Row(
+                          children: [
+                            _stat(context, 'A pagar', dashboard.totalAPagar, context.statusColors.warning),
+                            _stat(context, 'A receber', dashboard.totalAReceber, context.statusColors.info),
+                            const Expanded(child: SizedBox()),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text('Por categoria', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: AppSpacing.sm),
+                if (dashboard.porCategoria.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: AppSpacing.xl),
+                    child: Center(child: Text('Nenhum lançamento encontrado')),
+                  )
+                else
+                  ...dashboard.porCategoria.map((c) {
+                    final isReceita = c.tipo == 'receita';
+                    final color = isReceita ? context.statusColors.success : context.statusColors.danger;
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: color.withValues(alpha: 0.15),
+                          child: Icon(isReceita ? Icons.arrow_downward : Icons.arrow_upward, color: color),
+                        ),
+                        title: Text(c.categoria),
+                        subtitle: Text(isReceita ? 'Receita' : 'Despesa'),
+                        trailing: Text(
+                          currency.format(c.total),
+                          style: TextStyle(fontWeight: FontWeight.bold, color: color),
+                        ),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

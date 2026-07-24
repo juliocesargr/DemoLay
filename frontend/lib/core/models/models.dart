@@ -339,6 +339,8 @@ class LancamentoFinanceiro {
   final String id;
   final String capituloId;
   final String? eventoId;
+  final String? usuarioId;
+  final Usuario? usuario;
   final String criadoPorId;
   final String tipo; // receita | despesa
   final String categoria;
@@ -349,11 +351,16 @@ class LancamentoFinanceiro {
   final DateTime? dataPagamento;
   final String? comprovanteUrl;
   final DateTime criadoEm;
+  final String? parcelaGrupoId;
+  final int? parcelaNumero;
+  final int? parcelaTotal;
 
   LancamentoFinanceiro({
     required this.id,
     required this.capituloId,
     this.eventoId,
+    this.usuarioId,
+    this.usuario,
     required this.criadoPorId,
     required this.tipo,
     required this.categoria,
@@ -364,16 +371,24 @@ class LancamentoFinanceiro {
     this.dataPagamento,
     this.comprovanteUrl,
     required this.criadoEm,
+    this.parcelaGrupoId,
+    this.parcelaNumero,
+    this.parcelaTotal,
   });
 
   bool get isReceita => tipo == 'receita';
   bool get isPendente => status == 'pendente';
+  bool get isParcela => parcelaTotal != null;
 
   factory LancamentoFinanceiro.fromJson(Map<String, dynamic> json) {
     return LancamentoFinanceiro(
       id: json['id'] as String,
       capituloId: json['capitulo_id'] as String,
       eventoId: json['evento_id'] as String?,
+      usuarioId: json['usuario_id'] as String?,
+      usuario: json['usuario'] != null
+          ? Usuario.fromJson(json['usuario'] as Map<String, dynamic>)
+          : null,
       criadoPorId: json['criado_por_id'] as String,
       tipo: json['tipo'] as String,
       categoria: json['categoria'] as String,
@@ -386,6 +401,56 @@ class LancamentoFinanceiro {
           : null,
       comprovanteUrl: json['comprovante_url'] as String?,
       criadoEm: DateTime.parse(json['criado_em'] as String),
+      parcelaGrupoId: json['parcela_grupo_id'] as String?,
+      parcelaNumero: json['parcela_numero'] as int?,
+      parcelaTotal: json['parcela_total'] as int?,
+    );
+  }
+}
+
+class CategoriaSummary {
+  final String tipo;
+  final String categoria;
+  final double total;
+
+  CategoriaSummary({required this.tipo, required this.categoria, required this.total});
+
+  factory CategoriaSummary.fromJson(Map<String, dynamic> json) {
+    return CategoriaSummary(
+      tipo: json['tipo'] as String,
+      categoria: json['categoria'] as String,
+      total: (json['total'] as num).toDouble(),
+    );
+  }
+}
+
+class FinanceDashboard {
+  final double totalReceitas;
+  final double totalDespesas;
+  final double saldo;
+  final double totalAPagar;
+  final double totalAReceber;
+  final List<CategoriaSummary> porCategoria;
+
+  FinanceDashboard({
+    required this.totalReceitas,
+    required this.totalDespesas,
+    required this.saldo,
+    required this.totalAPagar,
+    required this.totalAReceber,
+    required this.porCategoria,
+  });
+
+  factory FinanceDashboard.fromJson(Map<String, dynamic> json) {
+    return FinanceDashboard(
+      totalReceitas: (json['total_receitas'] as num).toDouble(),
+      totalDespesas: (json['total_despesas'] as num).toDouble(),
+      saldo: (json['saldo'] as num).toDouble(),
+      totalAPagar: (json['total_a_pagar'] as num).toDouble(),
+      totalAReceber: (json['total_a_receber'] as num).toDouble(),
+      porCategoria: (json['por_categoria'] as List)
+          .map((e) => CategoriaSummary.fromJson(e as Map<String, dynamic>))
+          .toList(),
     );
   }
 }

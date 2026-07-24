@@ -14,18 +14,25 @@ Future<LancamentoFinanceiro?> showCreateFinanceEntryDialog(
   BuildContext context,
   List<Evento> eventos, {
   String? capituloId,
+  List<Usuario> membros = const [],
 }) {
   return showDialog<LancamentoFinanceiro>(
     context: context,
-    builder: (context) => CreateFinanceEntryDialog(eventos: eventos, capituloId: capituloId),
+    builder: (context) => CreateFinanceEntryDialog(eventos: eventos, capituloId: capituloId, membros: membros),
   );
 }
 
 class CreateFinanceEntryDialog extends StatefulWidget {
   final List<Evento> eventos;
   final String? capituloId;
+  final List<Usuario> membros;
 
-  const CreateFinanceEntryDialog({super.key, required this.eventos, this.capituloId});
+  const CreateFinanceEntryDialog({
+    super.key,
+    required this.eventos,
+    this.capituloId,
+    this.membros = const [],
+  });
 
   @override
   State<CreateFinanceEntryDialog> createState() => _CreateFinanceEntryDialogState();
@@ -43,10 +50,13 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
   String _categoria = categoriasDespesa.first;
   DateTime _dataVencimento = DateTime.now();
   String? _eventoId;
+  String? _usuarioId;
   bool _salvando = false;
   String? _erro;
 
   List<String> get _categorias => _tipo == 'receita' ? categoriasReceita : categoriasDespesa;
+
+  bool get _exigeUsuario => _tipo == 'receita' && _categoria == 'Mensalidades';
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
@@ -67,6 +77,11 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
       return;
     }
 
+    if (_exigeUsuario && _usuarioId == null) {
+      setState(() => _erro = 'Receitas de mensalidade precisam estar vinculadas a um usuário cadastrado');
+      return;
+    }
+
     setState(() {
       _salvando = true;
       _erro = null;
@@ -82,6 +97,7 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
         dataVencimento: _dataVencimento,
         capituloId: widget.capituloId,
         eventoId: _eventoId,
+        usuarioId: _usuarioId,
         comprovanteUrl: _comprovanteController.text.trim(),
       );
       if (mounted) Navigator.of(context).pop(entry);
@@ -114,6 +130,7 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
                   onSelectionChanged: (selection) => setState(() {
                     _tipo = selection.first;
                     _categoria = _categorias.first;
+                    _usuarioId = null;
                   }),
                 ),
                 const SizedBox(height: 12),
@@ -138,8 +155,27 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Categoria', border: OutlineInputBorder()),
                   items: _categorias.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                  onChanged: (v) => setState(() => _categoria = v ?? _categoria),
+                  onChanged: (v) => setState(() {
+                    _categoria = v ?? _categoria;
+                    if (!_exigeUsuario) _usuarioId = null;
+                  }),
                 ),
+                if (_exigeUsuario) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: _usuarioId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Usuário (obrigatório para mensalidade)',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: widget.membros
+                        .map((u) => DropdownMenuItem(value: u.id, child: Text(u.nome, overflow: TextOverflow.ellipsis)))
+                        .toList(),
+                    validator: (v) => v == null ? 'Selecione o usuário' : null,
+                    onChanged: (v) => setState(() => _usuarioId = v),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: _pickDate,
