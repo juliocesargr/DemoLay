@@ -159,6 +159,17 @@ class ApiClient {
     return Usuario.fromJson(_decodeObject(response));
   }
 
+  /// Permite que o próprio usuário troque sua foto de perfil (diferente de
+  /// [updateUser], que exige perfil admin).
+  Future<Usuario> updateOwnPhoto(String token, String fotoUrl) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/users/me/photo'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'foto_url': fotoUrl}),
+    );
+    return Usuario.fromJson(_decodeObject(response));
+  }
+
   Future<List<Capitulo>> listChapters(String token) async {
     final response = await http.get(
       Uri.parse('$baseUrl/chapters'),
@@ -212,8 +223,15 @@ class ApiClient {
 
   /// Envia uma foto (ex.: tirada pela câmera ao compor uma publicação) e
   /// retorna a URL pública permanente para usar em [createPost].
-  Future<String> uploadImage(String token, List<int> bytes, String filename, String mimeType) async {
-    final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/uploads/image'))
+  Future<String> uploadImage(
+    String token,
+    List<int> bytes,
+    String filename,
+    String mimeType, {
+    String folder = 'posts',
+  }) async {
+    final uri = Uri.parse('$baseUrl/uploads/image').replace(queryParameters: {'folder': folder});
+    final request = http.MultipartRequest('POST', uri)
       ..headers['Authorization'] = 'Bearer $token'
       ..files.add(http.MultipartFile.fromBytes(
         'file',
@@ -377,6 +395,7 @@ class ApiClient {
     String? tipo,
     String? organizadorId,
     int? limiteParticipantes,
+    String? ata,
   }) async {
     final dataStr = data == null
         ? null
@@ -393,6 +412,7 @@ class ApiClient {
         'tipo': ?tipo,
         'organizador_id': ?organizadorId,
         'limite_participantes': ?limiteParticipantes,
+        'ata': ?ata,
       }),
     );
     return Evento.fromJson(_decodeObject(response));
@@ -437,6 +457,26 @@ class ApiClient {
     return '$baseUrl/events/$eventId/attendance/report?access_token=$token';
   }
 
+  /// URL do PDF do resumo de frequência por membro em um período
+  /// (`dataInicio`/`dataFim`), somando presenças/faltas de todos os
+  /// eventos aprovados do capítulo no intervalo.
+  String attendanceReportByPeriodUrl(
+    String token, {
+    required DateTime dataInicio,
+    required DateTime dataFim,
+    String? capituloId,
+  }) {
+    String fmt(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final uri = Uri.parse('$baseUrl/events/attendance/report').replace(queryParameters: {
+      'data_inicio': fmt(dataInicio),
+      'data_fim': fmt(dataFim),
+      'access_token': token,
+      'capitulo_id': ?capituloId,
+    });
+    return uri.toString();
+  }
+
   /// O próprio usuário confirma presença no evento (RSVP).
   Future<void> confirmMyAttendance(String token, String eventId) async {
     final response = await http.post(
@@ -450,6 +490,42 @@ class ApiClient {
   Future<void> cancelMyAttendance(String token, String eventId) async {
     final response = await http.delete(
       Uri.parse('$baseUrl/events/$eventId/attendance/me'),
+      headers: _authHeaders(token),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) throw _errorFor(response);
+  }
+
+  // ---------------------------------------------------------------------
+  // Notificações
+  // ---------------------------------------------------------------------
+
+  Future<List<Notificacao>> getNotifications(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/notifications'),
+      headers: _authHeaders(token),
+    );
+    return _decodeList(response).map((e) => Notificacao.fromJson(e)).toList();
+  }
+
+  Future<int> getUnreadNotificationCount(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/notifications/unread-count'),
+      headers: _authHeaders(token),
+    );
+    return _decodeObject(response)['total'] as int;
+  }
+
+  Future<void> markNotificationRead(String token, String notificacaoId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/notifications/$notificacaoId/read'),
+      headers: _authHeaders(token),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) throw _errorFor(response);
+  }
+
+  Future<void> markAllNotificationsRead(String token) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/notifications/read-all'),
       headers: _authHeaders(token),
     );
     if (response.statusCode < 200 || response.statusCode >= 300) throw _errorFor(response);
@@ -588,6 +664,29 @@ class ApiClient {
   /// aberto diretamente no navegador (não dá pra anexar header nesse caso).
   String receiptUrl(String token, String entryId) {
     return '$baseUrl/finance/entries/$entryId/receipt?access_token=$token';
+  }
+
+  /// URL do PDF do relatório de lançamentos de uma categoria (opcionalmente
+  /// filtrado por tipo/período), com o total somado.
+  String financeCategoryReportUrl(
+    String token, {
+    required String categoria,
+    String? tipo,
+    DateTime? dataInicio,
+    DateTime? dataFim,
+    String? capituloId,
+  }) {
+    String fmt(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final uri = Uri.parse('$baseUrl/finance/entries/report').replace(queryParameters: {
+      'categoria': categoria,
+      'access_token': token,
+      'tipo': ?tipo,
+      'data_inicio': ?(dataInicio != null ? fmt(dataInicio) : null),
+      'data_fim': ?(dataFim != null ? fmt(dataFim) : null),
+      'capitulo_id': ?capituloId,
+    });
+    return uri.toString();
   }
 
   Map<String, dynamic> _decodeObject(http.Response response) {

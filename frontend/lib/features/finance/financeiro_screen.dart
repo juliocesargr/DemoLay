@@ -1,3 +1,4 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -534,6 +535,98 @@ class _DashboardTabState extends State<_DashboardTab> {
     );
   }
 
+  static const _paletaGrafico = [
+    Color(0xFF0E8C8A),
+    Color(0xFF2E7D42),
+    Color(0xFFB08A1E),
+    Color(0xFF2E6DB4),
+    Color(0xFFA6293A),
+    Color(0xFF6D4C9F),
+    Color(0xFF4FA8A2),
+  ];
+
+  Widget _buildPieChart(BuildContext context, String titulo, List<CategoriaSummary> categorias) {
+    if (categorias.isEmpty) return const SizedBox.shrink();
+    final total = categorias.fold<double>(0, (soma, c) => soma + c.total);
+    final currency = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(titulo, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            SizedBox(
+              height: 180,
+              child: PieChart(
+                PieChartData(
+                  sectionsSpace: 2,
+                  centerSpaceRadius: 36,
+                  sections: [
+                    for (var i = 0; i < categorias.length; i++)
+                      PieChartSectionData(
+                        value: categorias[i].total,
+                        color: _paletaGrafico[i % _paletaGrafico.length],
+                        title: total == 0 ? '' : '${(categorias[i].total / total * 100).round()}%',
+                        radius: 60,
+                        titleStyle: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: 4,
+              children: [
+                for (var i = 0; i < categorias.length; i++)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: _paletaGrafico[i % _paletaGrafico.length],
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${categorias[i].categoria} (${currency.format(categorias[i].total)})',
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _imprimirRelatorio(CategoriaSummary categoria) async {
+    final url = _api.financeCategoryReportUrl(
+      AuthSession.instance.token!,
+      categoria: categoria.categoria,
+      tipo: categoria.tipo,
+      capituloId: _capituloId,
+    );
+    final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Não foi possível abrir o relatório')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<FinanceDashboard>(
@@ -587,6 +680,20 @@ class _DashboardTabState extends State<_DashboardTab> {
                     ),
                   ),
                 ),
+                if (dashboard.porCategoria.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  _buildPieChart(
+                    context,
+                    'Receitas por categoria',
+                    dashboard.porCategoria.where((c) => c.tipo == 'receita').toList(),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildPieChart(
+                    context,
+                    'Despesas por categoria',
+                    dashboard.porCategoria.where((c) => c.tipo == 'despesa').toList(),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.md),
                 Text('Por categoria', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: AppSpacing.sm),
@@ -608,9 +715,19 @@ class _DashboardTabState extends State<_DashboardTab> {
                         ),
                         title: Text(c.categoria),
                         subtitle: Text(isReceita ? 'Receita' : 'Despesa'),
-                        trailing: Text(
-                          currency.format(c.total),
-                          style: TextStyle(fontWeight: FontWeight.bold, color: color),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              currency.format(c.total),
+                              style: TextStyle(fontWeight: FontWeight.bold, color: color),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.print_outlined, size: 20),
+                              tooltip: 'Imprimir relatório',
+                              onPressed: () => _imprimirRelatorio(c),
+                            ),
+                          ],
                         ),
                       ),
                     );

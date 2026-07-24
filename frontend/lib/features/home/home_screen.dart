@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../../core/api/api_client.dart';
+import '../../core/session/auth_session.dart';
 import '../account/account_info_sheet.dart';
 import '../account/perfil_screen.dart';
 import '../chapter/chapter_screen.dart';
 import '../events/events_screen.dart';
 import '../feed/feed_screen.dart';
 import '../finance/financeiro_screen.dart';
+import '../notifications/notifications_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -16,6 +19,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
+  final ApiClient _api = ApiClient();
+  late Future<int> _unreadFuture;
 
   final List<Widget> _screens = const [
     FeedScreen(),
@@ -26,14 +31,40 @@ class _HomeScreenState extends State<HomeScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _unreadFuture = _api.getUnreadNotificationCount(AuthSession.instance.token!);
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+    );
+    setState(() {
+      _unreadFuture = _api.getUnreadNotificationCount(AuthSession.instance.token!);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Conecta DeMolay'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.notifications),
-            onPressed: () {},
+          FutureBuilder<int>(
+            future: _unreadFuture,
+            builder: (context, snapshot) {
+              final total = snapshot.data ?? 0;
+              return IconButton(
+                icon: Badge(
+                  isLabelVisible: total > 0,
+                  label: Text('$total'),
+                  child: const Icon(Icons.notifications),
+                ),
+                tooltip: 'Notificações',
+                onPressed: _openNotifications,
+              );
+            },
           ),
           IconButton(
             icon: const Icon(Icons.person),

@@ -72,6 +72,10 @@ class UsuarioIn(BaseModel):
     foto_url: str | None = None
 
 
+class UsuarioPhotoUpdate(BaseModel):
+    foto_url: str
+
+
 class UsuarioUpdate(BaseModel):
     """Todos os campos são opcionais: só os enviados são alterados."""
 
@@ -107,6 +111,7 @@ class EventoOut(BaseModel):
     aprovado_por: UsuarioOut | None = None
     aprovado_em: datetime | None = None
     motivo_rejeicao: str | None = None
+    ata: str | None = None
     # Presença do próprio usuário logado neste evento (RSVP), não persistida
     # no modelo — calculada na hora de montar a resposta.
     minha_presenca: str | None = None
@@ -134,6 +139,7 @@ class EventoUpdate(BaseModel):
     limite_participantes: int | None = None
     tipo: str | None = None
     organizador_id: UUID | None = None
+    ata: str | None = None
 
 
 class EventoRejectIn(BaseModel):
@@ -150,6 +156,18 @@ class PresencaOut(BaseModel):
 
 class PresencaUpdate(BaseModel):
     status: str  # Presente | Falta Justificada | Falta Não Justificada
+
+
+class NotificacaoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    evento_id: UUID | None = None
+    evento: EventoOut | None = None
+    tipo: str
+    mensagem: str
+    lida: bool
+    criado_em: datetime
 
 
 class MensalidadeOut(BaseModel):

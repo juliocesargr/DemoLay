@@ -6,6 +6,7 @@ import '../../core/theme/spacing.dart';
 import '../admin/users_screen.dart';
 import '../auth/login_screen.dart';
 import '../auth/select_chapter_screen.dart';
+import 'avatar_photo_picker.dart';
 
 /// Exibe os dados da conta do usuário conectado, com destaque para o tipo
 /// de conta (`perfil_acesso`), conforme solicitado: ao clicar na conta, o
@@ -40,11 +41,10 @@ class AccountInfoContent extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(
-              child: CircleAvatar(
-                radius: 40,
-                backgroundImage:
-                    user.fotoUrl != null ? NetworkImage(user.fotoUrl!) : null,
-                child: user.fotoUrl == null ? const Icon(Icons.person, size: 40) : null,
+              child: ListenableBuilder(
+                listenable: AuthSession.instance,
+                builder: (context, _) =>
+                    AvatarPhotoPicker(user: AuthSession.instance.currentUser ?? user),
               ),
             ),
             const SizedBox(height: AppSpacing.sm + 4),

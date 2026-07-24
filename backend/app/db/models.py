@@ -152,6 +152,21 @@ class Comentario(Base):
     autor = relationship("Usuario")
 
 
+class Notificacao(Base):
+    __tablename__ = "notificacoes"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    usuario_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
+    evento_id = Column(UUID(as_uuid=True), ForeignKey("eventos.id"), nullable=True)
+    tipo = Column(String, nullable=False)  # confirmar_presenca, aviso, etc.
+    mensagem = Column(Text, nullable=False)
+    lida = Column(Boolean, default=False)
+    criado_em = Column(DateTime, default=datetime.utcnow)
+
+    usuario = relationship("Usuario")
+    evento = relationship("Evento")
+
+
 class LancamentoFinanceiro(Base):
     __tablename__ = "lancamentos_financeiros"
 

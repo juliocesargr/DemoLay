@@ -46,6 +46,13 @@ class AuthSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Atualiza os dados do usuário logado em memória (ex.: após trocar a
+  /// própria foto de perfil), sem precisar de um novo login.
+  void updateCurrentUser(Usuario usuario) {
+    _currentUser = usuario;
+    notifyListeners();
+  }
+
   void logout() {
     _token = null;
     _currentUser = null;

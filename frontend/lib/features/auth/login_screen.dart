@@ -63,12 +63,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(
-                    Icons.shield,
-                    size: 100,
-                    color: Theme.of(context).colorScheme.primary,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Image.asset(
+                      'assets/images/logo.jpeg',
+                      height: 160,
+                      fit: BoxFit.contain,
+                    ),
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 24),
                   Text(
                     'Conecta DeMolay',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
@@ -76,7 +79,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 48),
+                  const SizedBox(height: 40),
                   if (_errorMessage != null) ...[
                     Container(
                       padding: const EdgeInsets.all(12.0),

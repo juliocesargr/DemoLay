@@ -175,6 +175,86 @@ def get_dashboard(
     )
 
 
+@router.get("/entries/report")
+def get_entries_report(
+    categoria: str,
+    tipo: str | None = None,
+    data_inicio: date | None = None,
+    data_fim: date | None = None,
+    capitulo_id: UUID | None = None,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user_from_header_or_query),
+):
+    """Gera, em PDF, a lista de lançamentos financeiros de uma categoria
+    (opcionalmente filtrada por tipo/período), com o total somado."""
+    _require_admin(current_user)
+    resolved_capitulo_id = _require_capitulo(current_user, capitulo_id)
+
+    query = db.query(LancamentoFinanceiro).filter(
+        LancamentoFinanceiro.capitulo_id == resolved_capitulo_id,
+        LancamentoFinanceiro.categoria == categoria,
+    )
+    if tipo:
+        query = query.filter(LancamentoFinanceiro.tipo == tipo)
+    if data_inicio:
+        query = query.filter(LancamentoFinanceiro.data_vencimento >= data_inicio)
+    if data_fim:
+        query = query.filter(LancamentoFinanceiro.data_vencimento <= data_fim)
+    entries = query.order_by(LancamentoFinanceiro.data_vencimento).all()
+
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.set_x(pdf.l_margin)
+    pdf.cell(pdf.epw, 12, "Relatório Financeiro - Conecta DeMolay", align="C")
+    pdf.ln(16)
+
+    pdf.set_font("Helvetica", "", 12)
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(pdf.epw, 8, f"Categoria: {categoria}{f' ({tipo})' if tipo else ''}")
+    if data_inicio or data_fim:
+        pdf.set_x(pdf.l_margin)
+        inicio_str = data_inicio.strftime("%d/%m/%Y") if data_inicio else "-"
+        fim_str = data_fim.strftime("%d/%m/%Y") if data_fim else "-"
+        pdf.multi_cell(pdf.epw, 8, f"Período: {inicio_str} a {fim_str}")
+    pdf.ln(4)
+
+    total = sum(e.valor for e in entries)
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(pdf.epw, 8, f"{len(entries)} lançamento(s) - total: R$ {total:.2f}")
+    pdf.ln(4)
+
+    col_data = pdf.epw * 0.15
+    col_desc = pdf.epw * 0.35
+    col_status = pdf.epw * 0.2
+    col_valor = pdf.epw * 0.3
+
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.set_x(pdf.l_margin)
+    pdf.cell(col_data, 8, "Vencimento", border="B")
+    pdf.cell(col_desc, 8, "Descrição", border="B")
+    pdf.cell(col_status, 8, "Status", border="B")
+    pdf.cell(col_valor, 8, "Valor", border="B", align="R")
+    pdf.ln(8)
+
+    pdf.set_font("Helvetica", "", 10)
+    for entry in entries:
+        pdf.set_x(pdf.l_margin)
+        pdf.cell(col_data, 8, entry.data_vencimento.strftime("%d/%m/%Y"))
+        pdf.cell(col_desc, 8, entry.descricao[:40])
+        pdf.cell(col_status, 8, entry.status)
+        pdf.cell(col_valor, 8, f"R$ {entry.valor:.2f}", align="R")
+        pdf.ln(8)
+
+    pdf_bytes = bytes(pdf.output())
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="relatorio-financeiro.pdf"'},
+    )
+
+
 def _add_month(d: date) -> date:
     """Soma 1 mês a `d`, ajustando o dia se o mês seguinte for mais curto
     (ex.: 31/01 -> 28 ou 29/02)."""

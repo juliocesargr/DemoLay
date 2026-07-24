@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -6,7 +6,7 @@ from fpdf import FPDF
 from sqlalchemy.orm import Session
 
 from app.api_deps import get_current_user, get_current_user_from_header_or_query, require_mestre_ou_admin
-from app.db.models import Evento, Presenca, SocialPost, Usuario
+from app.db.models import Evento, Notificacao, Presenca, SocialPost, Usuario
 from app.db.session import get_db
 from app.routers.social import _to_post_out
 from app.schemas import (
@@ -109,6 +109,37 @@ def list_pending_events(
     return query.order_by(Evento.criado_em).all()
 
 
+def _notificar_membros_evento(db: Session, evento: Evento) -> None:
+    """Cria uma notificação de 'confirme sua presença' para cada membro do
+    capítulo do evento (exceto quem organizou), disparada assim que o
+    evento fica aprovado — seja por auto-aprovação na criação (admin/mestre)
+    ou pela aprovação explícita de um evento que estava pendente."""
+    membros = (
+        db.query(Usuario)
+        .filter(Usuario.capitulo_id == evento.capitulo_id, Usuario.id != evento.organizador_id)
+        .all()
+    )
+    if not membros:
+        return
+
+    mensagem = (
+        f"Confirme sua presença em \"{evento.titulo}\" — "
+        f"{evento.data.strftime('%d/%m/%Y')} às {evento.hora.strftime('%H:%M')}"
+    )
+    db.add_all(
+        [
+            Notificacao(
+                usuario_id=membro.id,
+                evento_id=evento.id,
+                tipo="confirmar_presenca",
+                mensagem=mensagem,
+            )
+            for membro in membros
+        ]
+    )
+    db.commit()
+
+
 @router.post("", response_model=EventoOut, status_code=status.HTTP_201_CREATED)
 def create_event(
     payload: EventoIn,
@@ -145,6 +176,8 @@ def create_event(
     db.add(evento)
     db.commit()
     db.refresh(evento)
+    if auto_aprovado:
+        _notificar_membros_evento(db, evento)
     return evento
 
 
@@ -211,6 +244,7 @@ def approve_event(
     evento.motivo_rejeicao = None
     db.commit()
     db.refresh(evento)
+    _notificar_membros_evento(db, evento)
     return evento
 
 
@@ -271,6 +305,110 @@ def publish_event_to_feed(
     db.commit()
     db.refresh(post)
     return _to_post_out(post, current_user)
+
+
+@router.get("/attendance/report")
+def get_attendance_report_by_period(
+    data_inicio: date,
+    data_fim: date,
+    capitulo_id: UUID | None = None,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user_from_header_or_query),
+):
+    """Gera, em PDF, um resumo de frequência por membro do capítulo,
+    somando presenças/faltas em todos os eventos aprovados no período.
+    Restrito a Mestre Conselheiro ou administradores."""
+    if current_user.perfil_acesso not in ("admin", "mestre_conselheiro"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas o Mestre Conselheiro ou administradores podem executar esta ação",
+        )
+    resolved_capitulo_id = _require_capitulo(current_user, capitulo_id)
+
+    eventos = (
+        db.query(Evento)
+        .filter(
+            Evento.capitulo_id == resolved_capitulo_id,
+            Evento.status == "aprovado",
+            Evento.data >= data_inicio,
+            Evento.data <= data_fim,
+        )
+        .order_by(Evento.data)
+        .all()
+    )
+    membros = (
+        db.query(Usuario)
+        .filter(Usuario.capitulo_id == resolved_capitulo_id)
+        .order_by(Usuario.nome)
+        .all()
+    )
+
+    presencas_por_evento = {
+        evento.id: {p.usuario_id: p.status for p in evento.presencas} for evento in eventos
+    }
+
+    resumo = []
+    for membro in membros:
+        presentes = 0
+        falta_justificada = 0
+        falta_nao_justificada = 0
+        for evento in eventos:
+            status_membro = presencas_por_evento[evento.id].get(membro.id)
+            if status_membro == "Presente":
+                presentes += 1
+            elif status_membro == "Falta Justificada":
+                falta_justificada += 1
+            elif status_membro == "Falta Não Justificada":
+                falta_nao_justificada += 1
+        resumo.append((membro, presentes, falta_justificada, falta_nao_justificada))
+
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.set_x(pdf.l_margin)
+    pdf.cell(pdf.epw, 12, "Relatório de Frequência por Período - Conecta DeMolay", align="C")
+    pdf.ln(16)
+
+    capitulo = membros[0].capitulo if membros else eventos[0].capitulo if eventos else None
+    pdf.set_font("Helvetica", "", 12)
+    if capitulo is not None:
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(pdf.epw, 8, f"Capítulo: {capitulo.nome} nº {capitulo.numero}")
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(
+        pdf.epw,
+        8,
+        f"Período: {data_inicio.strftime('%d/%m/%Y')} a {data_fim.strftime('%d/%m/%Y')} "
+        f"({len(eventos)} evento(s) aprovado(s))",
+    )
+    pdf.ln(6)
+
+    col_nome = pdf.epw * 0.4
+    col_num = pdf.epw * 0.2
+
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.set_x(pdf.l_margin)
+    pdf.cell(col_nome, 8, "Membro", border="B")
+    pdf.cell(col_num, 8, "Presenças", border="B")
+    pdf.cell(col_num, 8, "F. Justif.", border="B")
+    pdf.cell(col_num, 8, "F. Não Justif.", border="B")
+    pdf.ln(8)
+
+    pdf.set_font("Helvetica", "", 10)
+    for membro, presentes, falta_justificada, falta_nao_justificada in resumo:
+        pdf.set_x(pdf.l_margin)
+        pdf.cell(col_nome, 8, membro.nome)
+        pdf.cell(col_num, 8, str(presentes))
+        pdf.cell(col_num, 8, str(falta_justificada))
+        pdf.cell(col_num, 8, str(falta_nao_justificada))
+        pdf.ln(8)
+
+    pdf_bytes = bytes(pdf.output())
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="frequencia-periodo.pdf"'},
+    )
 
 
 def _get_event_or_404(db: Session, event_id: UUID) -> Evento:

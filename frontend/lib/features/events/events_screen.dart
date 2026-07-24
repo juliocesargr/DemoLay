@@ -11,7 +11,9 @@ import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
 import 'attendance_screen.dart';
 import 'create_event_dialog.dart';
+import 'edit_ata_dialog.dart';
 import 'edit_event_dialog.dart';
+import 'attendance_period_report_dialog.dart';
 
 class EventsScreen extends StatefulWidget {
   const EventsScreen({super.key});
@@ -114,12 +116,45 @@ class _EventsScreenState extends State<EventsScreen> with SingleTickerProviderSt
     }
   }
 
+  Future<void> _showFabMenu() async {
+    if (!_podeAprovar) {
+      await _openCreateEvent();
+      return;
+    }
+    final escolha = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('Novo evento'),
+              onTap: () => Navigator.of(context).pop('evento'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.fact_check_outlined),
+              title: const Text('Relatório de frequência por período'),
+              onTap: () => Navigator.of(context).pop('relatorio'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || escolha == null) return;
+    if (escolha == 'evento') {
+      await _openCreateEvent();
+    } else if (escolha == 'relatorio' && mounted) {
+      await showAttendancePeriodReportDialog(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       floatingActionButton: FloatingActionButton(
-        onPressed: _openCreateEvent,
-        tooltip: 'Novo evento',
+        onPressed: _showFabMenu,
+        tooltip: 'Novo',
         child: const Icon(Icons.add),
       ),
       body: Column(
@@ -301,6 +336,11 @@ class _AgendaTabState extends State<_AgendaTab> {
     );
   }
 
+  Future<void> _abrirAta(Evento event) async {
+    final atualizado = await showEditAtaDialog(context, event);
+    if (atualizado != null) refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
@@ -366,6 +406,12 @@ class _AgendaTabState extends State<_AgendaTab> {
                     icon: const Icon(Icons.fact_check_outlined),
                     tooltip: 'Frequência',
                     onPressed: () => _abrirFrequencia(event),
+                  ),
+                if (_podeGerenciarFrequencia(event))
+                  IconButton(
+                    icon: const Icon(Icons.description_outlined),
+                    tooltip: 'Ata',
+                    onPressed: () => _abrirAta(event),
                   ),
                 if (_podeEditarEvento(event))
                   IconButton(

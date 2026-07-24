@@ -17,17 +17,17 @@ class AppStatusColors extends ThemeExtension<AppStatusColors> {
   });
 
   static const light = AppStatusColors(
-    success: Color(0xFF2E7D4F),
-    warning: Color(0xFFB07A0F),
+    success: Color(0xFF2E7D42),
+    warning: Color(0xFFB08A1E),
     danger: Color(0xFFC0362C),
-    info: Color(0xFF2E6DB4),
+    info: Color(0xFF0E8C8A),
   );
 
   static const dark = AppStatusColors(
     success: Color(0xFF6FCF97),
-    warning: Color(0xFFE0B44C),
+    warning: Color(0xFFE0C24C),
     danger: Color(0xFFE5786F),
-    info: Color(0xFF7FB2E5),
+    info: Color(0xFF4FD4CF),
   );
 
   @override
@@ -53,10 +53,9 @@ class AppStatusColors extends ThemeExtension<AppStatusColors> {
 }
 
 class AppTheme {
-  // Um vermelho mais profundo e menos "neon" que o vermelho puro padrão do
-  // Material, remetendo às cores tradicionais da Ordem DeMolay sem parecer
-  // um alerta de erro.
-  static const Color _seed = Color(0xFFA6293A);
+  // Turquesa do brasão do Capítulo Rio Verde / DeMolay Brasil — substitui o
+  // vermelho usado antes, para alinhar o app à identidade visual atual.
+  static const Color _seed = Color(0xFF0E8C8A);
 
   static const _shape = RoundedRectangleBorder(
     borderRadius: BorderRadius.all(Radius.circular(14)),
@@ -74,7 +73,7 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor:
-          isLight ? const Color(0xFFFBF7F6) : const Color(0xFF181113),
+          isLight ? const Color(0xFFF5FAFA) : const Color(0xFF0F1615),
       appBarTheme: AppBarTheme(
         centerTitle: true,
         backgroundColor: colorScheme.surface,

@@ -15,6 +15,7 @@ from app.schemas import (
     MensalidadeOut,
     UsuarioIn,
     UsuarioOut,
+    UsuarioPhotoUpdate,
     UsuarioUpdate,
 )
 
@@ -89,6 +90,20 @@ def create_user(
     db.commit()
     db.refresh(usuario)
     return usuario
+
+
+@router.patch("/users/me/photo", response_model=UsuarioOut)
+def update_own_photo(
+    payload: UsuarioPhotoUpdate,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Permite que o próprio usuário troque sua foto de perfil, sem
+    precisar de permissão de administrador."""
+    current_user.foto_url = payload.foto_url
+    db.commit()
+    db.refresh(current_user)
+    return current_user
 
 
 @router.patch("/users/{user_id}", response_model=UsuarioOut)

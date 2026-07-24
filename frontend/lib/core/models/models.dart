@@ -123,6 +123,7 @@ class Evento {
   final Usuario? aprovadoPor;
   final DateTime? aprovadoEm;
   final String? motivoRejeicao;
+  final String? ata;
   final String? minhaPresenca;
 
   Evento({
@@ -140,6 +141,7 @@ class Evento {
     this.aprovadoPor,
     this.aprovadoEm,
     this.motivoRejeicao,
+    this.ata,
     this.minhaPresenca,
   });
 
@@ -178,6 +180,7 @@ class Evento {
       aprovadoEm:
           json['aprovado_em'] != null ? DateTime.parse(json['aprovado_em'] as String) : null,
       motivoRejeicao: json['motivo_rejeicao'] as String?,
+      ata: json['ata'] as String?,
       minhaPresenca: json['minha_presenca'] as String?,
     );
   }
@@ -495,6 +498,38 @@ class PresencaEntry {
     return PresencaEntry(
       usuario: Usuario.fromJson(json['usuario'] as Map<String, dynamic>),
       status: json['status'] as String?,
+    );
+  }
+}
+
+class Notificacao {
+  final String id;
+  final String? eventoId;
+  final Evento? evento;
+  final String tipo;
+  final String mensagem;
+  final bool lida;
+  final DateTime criadoEm;
+
+  Notificacao({
+    required this.id,
+    this.eventoId,
+    this.evento,
+    required this.tipo,
+    required this.mensagem,
+    required this.lida,
+    required this.criadoEm,
+  });
+
+  factory Notificacao.fromJson(Map<String, dynamic> json) {
+    return Notificacao(
+      id: json['id'] as String,
+      eventoId: json['evento_id'] as String?,
+      evento: json['evento'] != null ? Evento.fromJson(json['evento'] as Map<String, dynamic>) : null,
+      tipo: json['tipo'] as String,
+      mensagem: json['mensagem'] as String,
+      lida: json['lida'] as bool,
+      criadoEm: DateTime.parse(json['criado_em'] as String),
     );
   }
 }
