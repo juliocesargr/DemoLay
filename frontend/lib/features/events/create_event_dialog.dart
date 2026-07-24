@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/widgets/cep_field.dart';
 import '../../core/widgets/responsive_dialog.dart';
 
 const Map<String, String> tiposEvento = {
@@ -41,6 +42,9 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
   final _tituloController = TextEditingController();
   final _localController = TextEditingController();
   final _descricaoController = TextEditingController();
+  final _cepController = TextEditingController();
+  final _cidadeController = TextEditingController();
+  final _estadoController = TextEditingController();
 
   final List<DateTime> _datas = [];
   final List<Evento> _criados = [];
@@ -114,6 +118,9 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
           tipo: _tipo,
           organizadorId: _responsavelId!,
           capituloId: AuthSession.instance.effectiveCapituloId,
+          cep: _cepController.text.trim().isEmpty ? null : _cepController.text.trim(),
+          cidade: _cidadeController.text.trim().isEmpty ? null : _cidadeController.text.trim(),
+          estado: _estadoController.text.trim().isEmpty ? null : _estadoController.text.trim(),
         );
         _criados.add(evento);
         setState(() => _datas.removeAt(0));
@@ -188,6 +195,33 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
                   validator: (v) => (v == null || v.isEmpty) ? 'Informe o local' : null,
                 ),
                 const SizedBox(height: 12),
+                CepField(
+                  controller: _cepController,
+                  onEncontrado: (cidade, estado) {
+                    _cidadeController.text = cidade;
+                    _estadoController.text = estado;
+                  },
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _cidadeController,
+                        decoration:
+                            const InputDecoration(labelText: 'Cidade (opcional)', border: OutlineInputBorder()),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _estadoController,
+                        decoration: const InputDecoration(labelText: 'UF', border: OutlineInputBorder()),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _descricaoController,
                   decoration: const InputDecoration(labelText: 'Descrição', border: OutlineInputBorder()),
@@ -247,6 +281,9 @@ class _CreateEventDialogState extends State<CreateEventDialog> {
     _tituloController.dispose();
     _localController.dispose();
     _descricaoController.dispose();
+    _cepController.dispose();
+    _cidadeController.dispose();
+    _estadoController.dispose();
     super.dispose();
   }
 }

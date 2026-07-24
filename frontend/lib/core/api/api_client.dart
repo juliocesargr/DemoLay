@@ -65,6 +65,7 @@ class ApiClient {
     required int numero,
     required String cidade,
     required String estado,
+    String? cep,
     String? historia,
     String? contatos,
   }) async {
@@ -76,9 +77,24 @@ class ApiClient {
         'numero': numero,
         'cidade': cidade,
         'estado': estado,
+        // O backend substitui TODOS os campos de CapituloIn a cada PATCH
+        // (não é um merge parcial), então `cep` precisa ser sempre enviado
+        // — mesmo `null` — para não ser silenciosamente apagado.
+        'cep': cep,
         'historia': ?historia,
         'contatos': ?contatos,
       }),
+    );
+    return Capitulo.fromJson(_decodeObject(response));
+  }
+
+  /// Troca a logo do capítulo. Restrito ao admin ou ao Mestre Conselheiro
+  /// do próprio capítulo (o backend também garante essa regra).
+  Future<Capitulo> updateChapterLogo(String token, String capituloId, String logoUrl) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/chapters/$capituloId/logo'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'logo_url': logoUrl}),
     );
     return Capitulo.fromJson(_decodeObject(response));
   }
@@ -94,6 +110,7 @@ class ApiClient {
     required String perfilAcesso,
     String? capituloId,
     String? cargo,
+    String? cep,
     String? cidade,
     String? estado,
     String? cidDemolay,
@@ -109,6 +126,7 @@ class ApiClient {
         'perfil_acesso': perfilAcesso,
         'capitulo_id': ?capituloId,
         'cargo': ?cargo,
+        'cep': ?cep,
         'cidade': ?cidade,
         'estado': ?estado,
         'cid_demolay': ?cidDemolay,
@@ -129,6 +147,7 @@ class ApiClient {
     String? perfilAcesso,
     String? capituloId,
     String? cargo,
+    String? cep,
     String? cidade,
     String? estado,
     String? cidDemolay,
@@ -150,6 +169,7 @@ class ApiClient {
         // ignorar a mudança (PATCH só altera campos presentes no corpo).
         'capitulo_id': capituloId,
         'cargo': ?cargo,
+        'cep': ?cep,
         'cidade': ?cidade,
         'estado': ?estado,
         'cid_demolay': ?cidDemolay,
@@ -184,11 +204,18 @@ class ApiClient {
     required int numero,
     required String cidade,
     required String estado,
+    String? cep,
   }) async {
     final response = await http.post(
       Uri.parse('$baseUrl/chapters'),
       headers: _authHeaders(token),
-      body: jsonEncode({'nome': nome, 'numero': numero, 'cidade': cidade, 'estado': estado}),
+      body: jsonEncode({
+        'nome': nome,
+        'numero': numero,
+        'cidade': cidade,
+        'estado': estado,
+        'cep': ?cep,
+      }),
     );
     return Capitulo.fromJson(_decodeObject(response));
   }
@@ -261,6 +288,25 @@ class ApiClient {
       }),
     );
     return SocialPost.fromJson(_decodeObject(response));
+  }
+
+  /// Edita uma publicação. Restrito a quem publicou ou a administradores
+  /// (o backend também garante essa regra).
+  Future<SocialPost> updatePost(String token, String postId, {String? conteudo}) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/social/posts/$postId'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'conteudo': ?conteudo}),
+    );
+    return SocialPost.fromJson(_decodeObject(response));
+  }
+
+  Future<void> deletePost(String token, String postId) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/social/posts/$postId'),
+      headers: _authHeaders(token),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) throw _errorFor(response);
   }
 
   Future<LikeToggleResult> toggleLike(String token, String postId) async {
@@ -359,6 +405,9 @@ class ApiClient {
     required String organizadorId,
     int? limiteParticipantes,
     String? capituloId,
+    String? cep,
+    String? cidade,
+    String? estado,
   }) async {
     final dataStr =
         '${data.year.toString().padLeft(4, '0')}-${data.month.toString().padLeft(2, '0')}-${data.day.toString().padLeft(2, '0')}';
@@ -377,6 +426,9 @@ class ApiClient {
         'tipo': tipo,
         'organizador_id': organizadorId,
         'limite_participantes': ?limiteParticipantes,
+        'cep': ?cep,
+        'cidade': ?cidade,
+        'estado': ?estado,
       }),
     );
     return Evento.fromJson(_decodeObject(response));
@@ -396,6 +448,9 @@ class ApiClient {
     String? organizadorId,
     int? limiteParticipantes,
     String? ata,
+    String? cep,
+    String? cidade,
+    String? estado,
   }) async {
     final dataStr = data == null
         ? null
@@ -413,6 +468,9 @@ class ApiClient {
         'organizador_id': ?organizadorId,
         'limite_participantes': ?limiteParticipantes,
         'ata': ?ata,
+        'cep': ?cep,
+        'cidade': ?cidade,
+        'estado': ?estado,
       }),
     );
     return Evento.fromJson(_decodeObject(response));

@@ -12,10 +12,15 @@ from app.schemas import (
     LikeToggleOut,
     SocialPostIn,
     SocialPostOut,
+    SocialPostUpdate,
     UsuarioOut,
 )
 
 router = APIRouter()
+
+
+def _pode_editar_post(current_user: Usuario, post: SocialPost) -> bool:
+    return current_user.perfil_acesso == "admin" or current_user.id == post.usuario_id
 
 
 def _to_post_out(post: SocialPost, current_user: Usuario) -> SocialPostOut:
@@ -59,6 +64,51 @@ def create_post(
     db.commit()
     db.refresh(post)
     return _to_post_out(post, current_user)
+
+
+@router.patch("/posts/{post_id}", response_model=SocialPostOut)
+def update_post(
+    post_id: UUID,
+    payload: SocialPostUpdate,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Edita uma publicação. Restrito a quem a publicou ou a administradores."""
+    post = db.get(SocialPost, post_id)
+    if post is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Publicação não encontrada")
+    if not _pode_editar_post(current_user, post):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Somente quem publicou ou um administrador pode editar esta publicação",
+        )
+
+    dados = payload.model_dump(exclude_unset=True)
+    for field, value in dados.items():
+        setattr(post, field, value)
+
+    db.commit()
+    db.refresh(post)
+    return _to_post_out(post, current_user)
+
+
+@router.delete("/posts/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_post(
+    post_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Exclui uma publicação. Restrito a quem a publicou ou a administradores."""
+    post = db.get(SocialPost, post_id)
+    if post is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Publicação não encontrada")
+    if not _pode_editar_post(current_user, post):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Somente quem publicou ou um administrador pode excluir esta publicação",
+        )
+    db.delete(post)
+    db.commit()
 
 
 @router.post("/posts/{post_id}/like", response_model=LikeToggleOut)

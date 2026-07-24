@@ -37,48 +37,67 @@ def _run_light_migrations() -> None:
     coluna nova adicionada depois do lançamento inicial é registrada aqui,
     de forma idempotente (segura rodar em todo startup)."""
     inspector = inspect(engine)
-    if "lancamentos_financeiros" not in inspector.get_table_names():
-        return
-
-    colunas = {c["name"] for c in inspector.get_columns("lancamentos_financeiros")}
+    tabelas = inspector.get_table_names()
     is_pg = engine.dialect.name == "postgresql"
 
-    with engine.begin() as conn:
-        if "usuario_id" not in colunas:
-            if is_pg:
-                conn.execute(
-                    text(
-                        "ALTER TABLE lancamentos_financeiros "
-                        "ADD COLUMN IF NOT EXISTS usuario_id UUID REFERENCES usuarios(id)"
-                    )
-                )
-            else:
-                conn.execute(text("ALTER TABLE lancamentos_financeiros ADD COLUMN usuario_id CHAR(32)"))
+    if "lancamentos_financeiros" in tabelas:
+        colunas = {c["name"] for c in inspector.get_columns("lancamentos_financeiros")}
 
-        if "parcela_grupo_id" not in colunas:
+        with engine.begin() as conn:
+            if "usuario_id" not in colunas:
+                if is_pg:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE lancamentos_financeiros "
+                            "ADD COLUMN IF NOT EXISTS usuario_id UUID REFERENCES usuarios(id)"
+                        )
+                    )
+                else:
+                    conn.execute(text("ALTER TABLE lancamentos_financeiros ADD COLUMN usuario_id CHAR(32)"))
+
+            if "parcela_grupo_id" not in colunas:
+                if is_pg:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE lancamentos_financeiros "
+                            "ADD COLUMN IF NOT EXISTS parcela_grupo_id UUID"
+                        )
+                    )
+                    conn.execute(
+                        text(
+                            "ALTER TABLE lancamentos_financeiros "
+                            "ADD COLUMN IF NOT EXISTS parcela_numero INTEGER"
+                        )
+                    )
+                    conn.execute(
+                        text(
+                            "ALTER TABLE lancamentos_financeiros "
+                            "ADD COLUMN IF NOT EXISTS parcela_total INTEGER"
+                        )
+                    )
+                else:
+                    conn.execute(text("ALTER TABLE lancamentos_financeiros ADD COLUMN parcela_grupo_id CHAR(32)"))
+                    conn.execute(text("ALTER TABLE lancamentos_financeiros ADD COLUMN parcela_numero INTEGER"))
+                    conn.execute(text("ALTER TABLE lancamentos_financeiros ADD COLUMN parcela_total INTEGER"))
+
+    def _add_coluna_texto_se_faltando(tabela: str, coluna: str) -> None:
+        if tabela not in tabelas:
+            return
+        colunas = {c["name"] for c in inspector.get_columns(tabela)}
+        if coluna in colunas:
+            return
+        with engine.begin() as conn:
             if is_pg:
-                conn.execute(
-                    text(
-                        "ALTER TABLE lancamentos_financeiros "
-                        "ADD COLUMN IF NOT EXISTS parcela_grupo_id UUID"
-                    )
-                )
-                conn.execute(
-                    text(
-                        "ALTER TABLE lancamentos_financeiros "
-                        "ADD COLUMN IF NOT EXISTS parcela_numero INTEGER"
-                    )
-                )
-                conn.execute(
-                    text(
-                        "ALTER TABLE lancamentos_financeiros "
-                        "ADD COLUMN IF NOT EXISTS parcela_total INTEGER"
-                    )
-                )
+                conn.execute(text(f"ALTER TABLE {tabela} ADD COLUMN IF NOT EXISTS {coluna} VARCHAR"))
             else:
-                conn.execute(text("ALTER TABLE lancamentos_financeiros ADD COLUMN parcela_grupo_id CHAR(32)"))
-                conn.execute(text("ALTER TABLE lancamentos_financeiros ADD COLUMN parcela_numero INTEGER"))
-                conn.execute(text("ALTER TABLE lancamentos_financeiros ADD COLUMN parcela_total INTEGER"))
+                conn.execute(text(f"ALTER TABLE {tabela} ADD COLUMN {coluna} VARCHAR"))
+
+    _add_coluna_texto_se_faltando("capitulos", "logo_url")
+    _add_coluna_texto_se_faltando("capitulos", "cep")
+    _add_coluna_texto_se_faltando("usuarios", "cep")
+    _add_coluna_texto_se_faltando("eventos", "cep")
+    _add_coluna_texto_se_faltando("eventos", "cidade")
+    _add_coluna_texto_se_faltando("eventos", "estado")
 
 
 def get_db():

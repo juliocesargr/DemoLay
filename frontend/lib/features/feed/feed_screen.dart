@@ -101,6 +101,75 @@ class _FeedScreenState extends State<FeedScreen> {
     });
   }
 
+  bool _podeEditarPost(SocialPost post) {
+    final user = AuthSession.instance.currentUser;
+    return user != null && (user.perfilAcesso == 'admin' || user.id == post.autor.id);
+  }
+
+  Future<void> _editarPost(SocialPost post) async {
+    final controller = TextEditingController(text: post.conteudo);
+    final novoConteudo = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Editar publicação'),
+        content: TextField(
+          controller: controller,
+          maxLines: 6,
+          minLines: 3,
+          decoration: const InputDecoration(border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+    if (novoConteudo == null || novoConteudo.isEmpty) return;
+
+    try {
+      final atualizado = await _api.updatePost(AuthSession.instance.token!, post.id, conteudo: novoConteudo);
+      final index = _posts?.indexWhere((p) => p.id == post.id) ?? -1;
+      if (index != -1 && _posts != null) {
+        setState(() => _posts![index] = atualizado);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro ao editar: $e')));
+      }
+    }
+  }
+
+  Future<void> _excluirPost(SocialPost post) async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Excluir publicação?'),
+        content: const Text('Tem certeza que deseja excluir esta publicação?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true) return;
+
+    try {
+      await _api.deletePost(AuthSession.instance.token!, post.id);
+      setState(() => _posts?.removeWhere((p) => p.id == post.id));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro ao excluir: $e')));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -256,6 +325,21 @@ class _FeedScreenState extends State<FeedScreen> {
                 ),
                 if (post.eventoId != null)
                   Icon(Icons.event, size: 18, color: Theme.of(context).colorScheme.primary),
+                if (_podeEditarPost(post))
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (opcao) {
+                      if (opcao == 'editar') {
+                        _editarPost(post);
+                      } else if (opcao == 'excluir') {
+                        _excluirPost(post);
+                      }
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(value: 'editar', child: Text('Editar')),
+                      PopupMenuItem(value: 'excluir', child: Text('Excluir')),
+                    ],
+                  ),
               ],
             ),
             const SizedBox(height: AppSpacing.sm + 4),

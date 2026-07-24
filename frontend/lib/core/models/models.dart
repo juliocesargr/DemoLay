@@ -20,6 +20,7 @@ class Usuario {
   final String nome;
   final String email;
   final String? nickname;
+  final String? cep;
   final String? cidade;
   final String? estado;
   final String? cargo;
@@ -34,6 +35,7 @@ class Usuario {
     required this.nome,
     required this.email,
     this.nickname,
+    this.cep,
     this.cidade,
     this.estado,
     this.cargo,
@@ -52,6 +54,7 @@ class Usuario {
       nome: json['nome'] as String,
       email: json['email'] as String,
       nickname: json['nickname'] as String?,
+      cep: json['cep'] as String?,
       cidade: json['cidade'] as String?,
       estado: json['estado'] as String?,
       cargo: json['cargo'] as String?,
@@ -68,19 +71,23 @@ class Capitulo {
   final String id;
   final String nome;
   final int numero;
+  final String? cep;
   final String cidade;
   final String estado;
   final String? historia;
   final String? contatos;
+  final String? logoUrl;
 
   Capitulo({
     required this.id,
     required this.nome,
     required this.numero,
+    this.cep,
     required this.cidade,
     required this.estado,
     this.historia,
     this.contatos,
+    this.logoUrl,
   });
 
   factory Capitulo.fromJson(Map<String, dynamic> json) {
@@ -88,10 +95,12 @@ class Capitulo {
       id: json['id'] as String,
       nome: json['nome'] as String,
       numero: json['numero'] as int,
+      cep: json['cep'] as String?,
       cidade: json['cidade'] as String,
       estado: json['estado'] as String,
       historia: json['historia'] as String?,
       contatos: json['contatos'] as String?,
+      logoUrl: json['logo_url'] as String?,
     );
   }
 }
@@ -115,6 +124,9 @@ class Evento {
   final DateTime data;
   final String hora;
   final String local;
+  final String? cep;
+  final String? cidade;
+  final String? estado;
   final int? limiteParticipantes;
   final String tipo;
   final String organizadorId;
@@ -133,6 +145,9 @@ class Evento {
     required this.data,
     required this.hora,
     required this.local,
+    this.cep,
+    this.cidade,
+    this.estado,
     this.limiteParticipantes,
     required this.tipo,
     required this.organizadorId,
@@ -169,6 +184,9 @@ class Evento {
       data: DateTime.parse(json['data'] as String),
       hora: json['hora'] as String,
       local: json['local'] as String,
+      cep: json['cep'] as String?,
+      cidade: json['cidade'] as String?,
+      estado: json['estado'] as String?,
       limiteParticipantes: json['limite_participantes'] as int?,
       tipo: json['tipo'] as String,
       organizadorId: json['organizador_id'] as String,

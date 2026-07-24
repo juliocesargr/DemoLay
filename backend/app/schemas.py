@@ -23,19 +23,26 @@ class CapituloOut(BaseModel):
     id: UUID
     nome: str
     numero: int
+    cep: str | None = None
     cidade: str
     estado: str
     historia: str | None = None
     contatos: str | None = None
+    logo_url: str | None = None
 
 
 class CapituloIn(BaseModel):
     nome: str
     numero: int
+    cep: str | None = None
     cidade: str
     estado: str
     historia: str | None = None
     contatos: str | None = None
+
+
+class CapituloLogoUpdate(BaseModel):
+    logo_url: str
 
 
 class UsuarioOut(BaseModel):
@@ -45,6 +52,7 @@ class UsuarioOut(BaseModel):
     nome: str
     email: str
     nickname: str | None = None
+    cep: str | None = None
     cidade: str | None = None
     estado: str | None = None
     cargo: str | None = None
@@ -66,6 +74,7 @@ class UsuarioIn(BaseModel):
     perfil_acesso: str  # admin | mestre_conselheiro | membro | visitante
     capitulo_id: UUID | None = None
     cargo: str | None = None
+    cep: str | None = None
     cidade: str | None = None
     estado: str | None = None
     cid_demolay: str | None = None
@@ -86,6 +95,7 @@ class UsuarioUpdate(BaseModel):
     perfil_acesso: str | None = None
     capitulo_id: UUID | None = None
     cargo: str | None = None
+    cep: str | None = None
     cidade: str | None = None
     estado: str | None = None
     cid_demolay: str | None = None
@@ -102,6 +112,9 @@ class EventoOut(BaseModel):
     data: date
     hora: time
     local: str
+    cep: str | None = None
+    cidade: str | None = None
+    estado: str | None = None
     limite_participantes: int | None = None
     tipo: str
     organizador_id: UUID
@@ -123,6 +136,9 @@ class EventoIn(BaseModel):
     data: date
     hora: time
     local: str
+    cep: str | None = None
+    cidade: str | None = None
+    estado: str | None = None
     limite_participantes: int | None = None
     tipo: str = "reuniao_ordinaria"
     organizador_id: UUID
@@ -136,6 +152,9 @@ class EventoUpdate(BaseModel):
     data: date | None = None
     hora: time | None = None
     local: str | None = None
+    cep: str | None = None
+    cidade: str | None = None
+    estado: str | None = None
     limite_participantes: int | None = None
     tipo: str | None = None
     organizador_id: UUID | None = None
@@ -209,6 +228,13 @@ class SocialPostIn(BaseModel):
     conteudo: str
     imagem_url: str | None = None
     evento_id: UUID | None = None
+
+
+class SocialPostUpdate(BaseModel):
+    """Todos os campos são opcionais: só os enviados são alterados."""
+
+    conteudo: str | None = None
+    imagem_url: str | None = None
 
 
 class SocialPostOut(BaseModel):

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/widgets/cep_field.dart';
 import '../../core/widgets/responsive_dialog.dart';
 import 'create_user_dialog.dart' show perfisAcesso;
 
@@ -39,6 +40,7 @@ class _EditUserDialogState extends State<EditUserDialog> {
   late final _emailController = TextEditingController(text: widget.usuario.email);
   late final _nicknameController = TextEditingController(text: widget.usuario.nickname ?? '');
   late final _cargoController = TextEditingController(text: widget.usuario.cargo ?? '');
+  late final _cepController = TextEditingController(text: widget.usuario.cep ?? '');
   late final _cidadeController = TextEditingController(text: widget.usuario.cidade ?? '');
   late final _estadoController = TextEditingController(text: widget.usuario.estado ?? '');
   late final _cidDemolayController = TextEditingController(text: widget.usuario.cidDemolay ?? '');
@@ -70,6 +72,7 @@ class _EditUserDialogState extends State<EditUserDialog> {
         perfilAcesso: _perfil,
         capituloId: _capituloId,
         cargo: _cargoController.text.trim(),
+        cep: _cepController.text.trim(),
         cidade: _cidadeController.text.trim(),
         estado: _estadoController.text.trim(),
         cidDemolay: _cidDemolayController.text.trim(),
@@ -134,6 +137,14 @@ class _EditUserDialogState extends State<EditUserDialog> {
                     labelText: 'Cargo (opcional)',
                     border: OutlineInputBorder(),
                   ),
+                ),
+                const SizedBox(height: 12),
+                CepField(
+                  controller: _cepController,
+                  onEncontrado: (cidade, estado) {
+                    _cidadeController.text = cidade;
+                    _estadoController.text = estado;
+                  },
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -225,6 +236,7 @@ class _EditUserDialogState extends State<EditUserDialog> {
     _nicknameController.dispose();
     _novaSenhaController.dispose();
     _cargoController.dispose();
+    _cepController.dispose();
     _cidadeController.dispose();
     _estadoController.dispose();
     _cidDemolayController.dispose();

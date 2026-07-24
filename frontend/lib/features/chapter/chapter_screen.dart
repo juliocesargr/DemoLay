@@ -7,6 +7,7 @@ import '../../core/theme/spacing.dart';
 import '../../core/widgets/content_width.dart';
 import '../../core/widgets/error_state.dart';
 import '../../core/widgets/section_title.dart';
+import 'chapter_logo_picker.dart';
 import 'edit_chapter_dialog.dart';
 
 class ChapterScreen extends StatelessWidget {
@@ -113,12 +114,10 @@ class _ChapterDetailViewState extends State<ChapterDetailView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      height: 150,
-                      color: Theme.of(context).colorScheme.primary,
-                      child: const Center(
-                        child: Icon(Icons.shield, size: 80, color: Colors.white),
-                      ),
+                    ChapterLogoPicker(
+                      capitulo: chapter,
+                      podeEditar: _podeEditar,
+                      onUpdated: (_) => _refresh(),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(

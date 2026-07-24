@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/widgets/cep_field.dart';
 import '../../core/widgets/responsive_dialog.dart';
 
 const Map<String, String> perfisAcesso = {
@@ -40,6 +41,9 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
   final _nicknameController = TextEditingController();
   final _senhaController = TextEditingController();
   final _cargoController = TextEditingController();
+  final _cepController = TextEditingController();
+  final _cidadeController = TextEditingController();
+  final _estadoController = TextEditingController();
 
   String _perfil = 'membro';
   String? _capituloId;
@@ -72,6 +76,9 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
         perfilAcesso: _perfil,
         capituloId: _capituloId,
         cargo: _cargoController.text.trim(),
+        cep: _cepController.text.trim().isEmpty ? null : _cepController.text.trim(),
+        cidade: _cidadeController.text.trim().isEmpty ? null : _cidadeController.text.trim(),
+        estado: _estadoController.text.trim().isEmpty ? null : _estadoController.text.trim(),
       );
       if (mounted) Navigator.of(context).pop(usuario);
     } catch (e) {
@@ -132,6 +139,33 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                CepField(
+                  controller: _cepController,
+                  onEncontrado: (cidade, estado) {
+                    _cidadeController.text = cidade;
+                    _estadoController.text = estado;
+                  },
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _cidadeController,
+                        decoration:
+                            const InputDecoration(labelText: 'Cidade', border: OutlineInputBorder()),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _estadoController,
+                        decoration: const InputDecoration(labelText: 'UF', border: OutlineInputBorder()),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _perfil,
                   isExpanded: true,
@@ -186,6 +220,9 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
     _nicknameController.dispose();
     _senhaController.dispose();
     _cargoController.dispose();
+    _cepController.dispose();
+    _cidadeController.dispose();
+    _estadoController.dispose();
     super.dispose();
   }
 }

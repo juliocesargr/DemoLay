@@ -11,6 +11,7 @@ from app.schemas import (
     PERFIS_VALIDOS,
     AvisoOut,
     CapituloIn,
+    CapituloLogoUpdate,
     CapituloOut,
     MensalidadeOut,
     UsuarioIn,
@@ -80,6 +81,7 @@ def create_user(
         perfil_acesso=payload.perfil_acesso,
         capitulo_id=payload.capitulo_id,
         cargo=payload.cargo,
+        cep=payload.cep,
         cidade=payload.cidade,
         estado=payload.estado,
         cid_demolay=payload.cid_demolay,
@@ -231,6 +233,31 @@ def update_chapter(
 
     for field, value in payload.model_dump().items():
         setattr(capitulo, field, value)
+    db.commit()
+    db.refresh(capitulo)
+    return capitulo
+
+
+@router.patch("/chapters/{capitulo_id}/logo", response_model=CapituloOut)
+def update_chapter_logo(
+    capitulo_id: UUID,
+    payload: CapituloLogoUpdate,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_mestre_ou_admin),
+):
+    """Troca a logo do capítulo. Mesma regra de acesso do restante da
+    edição do capítulo: admin de qualquer capítulo, ou Mestre Conselheiro
+    do próprio."""
+    capitulo = db.get(Capitulo, capitulo_id)
+    if capitulo is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Capítulo não encontrado")
+    if current_user.perfil_acesso != "admin" and current_user.capitulo_id != capitulo.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Você só pode editar o capítulo ao qual pertence",
+        )
+
+    capitulo.logo_url = payload.logo_url
     db.commit()
     db.refresh(capitulo)
     return capitulo

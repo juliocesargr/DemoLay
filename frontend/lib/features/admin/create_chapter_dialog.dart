@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/widgets/cep_field.dart';
 import '../../core/widgets/responsive_dialog.dart';
 
 Future<Capitulo?> showCreateChapterDialog(BuildContext context) {
@@ -22,6 +23,7 @@ class _CreateChapterDialogState extends State<CreateChapterDialog> {
 
   final _nomeController = TextEditingController();
   final _numeroController = TextEditingController();
+  final _cepController = TextEditingController();
   final _cidadeController = TextEditingController();
   final _estadoController = TextEditingController();
 
@@ -49,6 +51,7 @@ class _CreateChapterDialogState extends State<CreateChapterDialog> {
         numero: numero,
         cidade: _cidadeController.text.trim(),
         estado: _estadoController.text.trim(),
+        cep: _cepController.text.trim().isEmpty ? null : _cepController.text.trim(),
       );
       if (mounted) Navigator.of(context).pop(capitulo);
     } catch (e) {
@@ -82,6 +85,14 @@ class _CreateChapterDialogState extends State<CreateChapterDialog> {
                   decoration: const InputDecoration(labelText: 'Número', border: OutlineInputBorder()),
                   keyboardType: TextInputType.number,
                   validator: (v) => (v == null || v.isEmpty) ? 'Informe o número' : null,
+                ),
+                const SizedBox(height: 12),
+                CepField(
+                  controller: _cepController,
+                  onEncontrado: (cidade, estado) {
+                    _cidadeController.text = cidade;
+                    _estadoController.text = estado;
+                  },
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -120,6 +131,7 @@ class _CreateChapterDialogState extends State<CreateChapterDialog> {
   void dispose() {
     _nomeController.dispose();
     _numeroController.dispose();
+    _cepController.dispose();
     _cidadeController.dispose();
     _estadoController.dispose();
     super.dispose();

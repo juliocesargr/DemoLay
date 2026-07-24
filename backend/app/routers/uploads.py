@@ -6,7 +6,7 @@ from app.db.models import Usuario
 
 router = APIRouter()
 
-PASTAS_PERMITIDAS = {"posts", "avatars"}
+PASTAS_PERMITIDAS = {"posts", "avatars", "capitulos"}
 
 
 @router.post("/image")

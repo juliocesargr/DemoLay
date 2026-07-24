@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
+import '../../core/widgets/cep_field.dart';
 import '../../core/widgets/responsive_dialog.dart';
 
 Future<Capitulo?> showEditChapterDialog(BuildContext context, Capitulo capitulo) {
@@ -24,6 +25,7 @@ class _EditChapterDialogState extends State<EditChapterDialog> {
 
   late final _nomeController = TextEditingController(text: widget.capitulo.nome);
   late final _numeroController = TextEditingController(text: widget.capitulo.numero.toString());
+  late final _cepController = TextEditingController(text: widget.capitulo.cep ?? '');
   late final _cidadeController = TextEditingController(text: widget.capitulo.cidade);
   late final _estadoController = TextEditingController(text: widget.capitulo.estado);
   late final _historiaController = TextEditingController(text: widget.capitulo.historia ?? '');
@@ -54,6 +56,7 @@ class _EditChapterDialogState extends State<EditChapterDialog> {
         numero: numero,
         cidade: _cidadeController.text.trim(),
         estado: _estadoController.text.trim(),
+        cep: _cepController.text.trim().isEmpty ? null : _cepController.text.trim(),
         historia: _historiaController.text.trim(),
         contatos: _contatosController.text.trim(),
       );
@@ -106,6 +109,14 @@ class _EditChapterDialogState extends State<EditChapterDialog> {
                   ],
                 ),
                 const SizedBox(height: 12),
+                CepField(
+                  controller: _cepController,
+                  onEncontrado: (cidade, estado) {
+                    _cidadeController.text = cidade;
+                    _estadoController.text = estado;
+                  },
+                ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _cidadeController,
                   decoration: const InputDecoration(labelText: 'Cidade', border: OutlineInputBorder()),
@@ -148,6 +159,7 @@ class _EditChapterDialogState extends State<EditChapterDialog> {
   void dispose() {
     _nomeController.dispose();
     _numeroController.dispose();
+    _cepController.dispose();
     _cidadeController.dispose();
     _estadoController.dispose();
     _historiaController.dispose();
