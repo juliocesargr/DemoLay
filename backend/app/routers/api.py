@@ -163,6 +163,22 @@ def update_user(
     return usuario
 
 
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_user(
+    user_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_admin),
+):
+    """Exclui um usuário. Usado principalmente para recusar um cadastro
+    feito via link de convite (status "Pendente"), mas funciona para
+    qualquer usuário. Restrito ao administrador."""
+    usuario = db.get(Usuario, user_id)
+    if usuario is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuário não encontrado")
+    db.delete(usuario)
+    db.commit()
+
+
 @router.get("/chapter", response_model=CapituloOut)
 def get_chapter(
     capitulo_id: UUID | None = None,

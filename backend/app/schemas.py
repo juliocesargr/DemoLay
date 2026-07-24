@@ -331,4 +331,24 @@ class FinanceDashboardOut(BaseModel):
     por_categoria: list[CategoriaSummaryOut]
 
 
+class ConviteOut(BaseModel):
+    token: str
+    capitulo_id: UUID
+    capitulo_nome: str
+
+
+class ConviteInfoOut(BaseModel):
+    capitulo_nome: str
+
+
+class ConviteRegisterIn(BaseModel):
+    nome: str
+    email: EmailStr
+    nickname: str | None = None
+    senha: str
+    cep: str | None = None
+    cidade: str | None = None
+    estado: str | None = None
+
+
 Token.model_rebuild()

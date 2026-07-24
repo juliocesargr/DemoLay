@@ -551,3 +551,32 @@ class Notificacao {
     );
   }
 }
+
+/// Convite de cadastro: o token é um JWT auto-contido (sem tabela própria
+/// no banco), então tudo que precisamos guardar no app é o próprio token e
+/// o nome do capítulo para exibir na tela de compartilhamento.
+class Convite {
+  final String token;
+  final String capituloId;
+  final String capituloNome;
+
+  Convite({required this.token, required this.capituloId, required this.capituloNome});
+
+  factory Convite.fromJson(Map<String, dynamic> json) {
+    return Convite(
+      token: json['token'] as String,
+      capituloId: json['capitulo_id'] as String,
+      capituloNome: json['capitulo_nome'] as String,
+    );
+  }
+}
+
+class ConviteInfo {
+  final String capituloNome;
+
+  ConviteInfo({required this.capituloNome});
+
+  factory ConviteInfo.fromJson(Map<String, dynamic> json) {
+    return ConviteInfo(capituloNome: json['capitulo_nome'] as String);
+  }
+}

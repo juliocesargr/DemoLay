@@ -190,6 +190,65 @@ class ApiClient {
     return Usuario.fromJson(_decodeObject(response));
   }
 
+  /// Exclui um usuário. Usado para recusar um cadastro pendente feito via
+  /// convite. Restrito ao administrador.
+  Future<void> deleteUser(String token, String userId) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/users/$userId'),
+      headers: _authHeaders(token),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) throw _errorFor(response);
+  }
+
+  // ---------------------------------------------------------------------
+  // Convites de cadastro
+  // ---------------------------------------------------------------------
+
+  /// Gera um link de convite para o capítulo ativo do admin (ou o
+  /// escolhido, se o admin não tiver capítulo fixo). Restrito a admin.
+  Future<Convite> createInvite(String token, {String? capituloId}) async {
+    final uri = Uri.parse('$baseUrl/invites').replace(
+      queryParameters: capituloId != null ? {'capitulo_id': capituloId} : null,
+    );
+    final response = await http.post(uri, headers: _authHeaders(token));
+    return Convite.fromJson(_decodeObject(response));
+  }
+
+  /// Endpoint público (sem token de sessão): confirma que o convite é
+  /// válido e retorna o nome do capítulo para exibir na tela de cadastro.
+  Future<ConviteInfo> getInviteInfo(String inviteToken) async {
+    final response = await http.get(Uri.parse('$baseUrl/invites/$inviteToken'));
+    return ConviteInfo.fromJson(_decodeObject(response));
+  }
+
+  /// Cadastro público via link de convite. O usuário nasce com status
+  /// "Pendente", aguardando aprovação de um administrador.
+  Future<Usuario> registerViaInvite(
+    String inviteToken, {
+    required String nome,
+    required String email,
+    String? nickname,
+    required String senha,
+    String? cep,
+    String? cidade,
+    String? estado,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/invites/$inviteToken/register'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'nome': nome,
+        'email': email,
+        'nickname': ?nickname,
+        'senha': senha,
+        'cep': ?cep,
+        'cidade': ?cidade,
+        'estado': ?estado,
+      }),
+    );
+    return Usuario.fromJson(_decodeObject(response));
+  }
+
   Future<List<Capitulo>> listChapters(String token) async {
     final response = await http.get(
       Uri.parse('$baseUrl/chapters'),

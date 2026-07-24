@@ -12,6 +12,7 @@ import '../home/home_screen.dart';
 import 'create_chapter_dialog.dart';
 import 'create_user_dialog.dart';
 import 'edit_user_dialog.dart';
+import 'send_invite_dialog.dart';
 
 class UsersScreen extends StatefulWidget {
   const UsersScreen({super.key});
@@ -70,6 +71,49 @@ class _UsersScreenState extends State<UsersScreen> {
     if (atualizado != null) await _refresh();
   }
 
+  Future<void> _aprovarUsuario(Usuario usuario) async {
+    try {
+      await _api.updateUser(AuthSession.instance.token!, usuario.id, status: 'Ativo');
+      await _refresh();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('${usuario.nome} aprovado(a)!')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+      }
+    }
+  }
+
+  Future<void> _recusarUsuario(Usuario usuario) async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Recusar cadastro?'),
+        content: Text('O cadastro de "${usuario.nome}" será excluído. Essa ação não pode ser desfeita.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Recusar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true) return;
+
+    try {
+      await _api.deleteUser(AuthSession.instance.token!, usuario.id);
+      await _refresh();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     // Só o administrador pode gerenciar usuários. Essa tela só é alcançável
@@ -98,6 +142,11 @@ class _UsersScreenState extends State<UsersScreen> {
       appBar: AppBar(
         title: const Text('Gerenciar usuários'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.person_add_alt_outlined),
+            tooltip: 'Enviar convite',
+            onPressed: () => showSendInviteDialog(context),
+          ),
           IconButton(
             icon: const Icon(Icons.add_business_outlined),
             tooltip: 'Novo capítulo',
@@ -150,10 +199,16 @@ class _UsersScreenState extends State<UsersScreen> {
                 itemCount: usuarios.length,
                 itemBuilder: (context, index) {
                   final usuario = usuarios[index];
+                  final pendente = usuario.status == 'Pendente';
                   final ativo = usuario.status == 'Ativo';
-                  final corStatus = ativo ? context.statusColors.success : context.statusColors.danger;
+                  final corStatus = ativo
+                      ? context.statusColors.success
+                      : pendente
+                          ? context.statusColors.warning
+                          : context.statusColors.danger;
                   return Card(
                     margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
+                    color: pendente ? corStatus.withValues(alpha: 0.08) : null,
                     child: ListTile(
                       onTap: () => _openEditUser(usuario, capitulos),
                       leading: Stack(
@@ -186,28 +241,46 @@ class _UsersScreenState extends State<UsersScreen> {
                         style: ativo ? null : const TextStyle(color: Colors.grey),
                       ),
                       subtitle: Text(
-                        ativo ? usuario.email : '${usuario.email} • Inativo',
+                        ativo ? usuario.email : '${usuario.email} • ${usuario.status}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: ativo ? null : TextStyle(color: corStatus),
                       ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Chip(
-                            label: Text(
-                              usuario.tipoContaDescricao,
-                              style: Theme.of(context).textTheme.labelSmall,
+                      trailing: pendente
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  icon: const Icon(Icons.check_circle_outline, size: 22),
+                                  tooltip: 'Aprovar',
+                                  color: context.statusColors.success,
+                                  onPressed: () => _aprovarUsuario(usuario),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.cancel_outlined, size: 22),
+                                  tooltip: 'Recusar',
+                                  color: context.statusColors.danger,
+                                  onPressed: () => _recusarUsuario(usuario),
+                                ),
+                              ],
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Chip(
+                                  label: Text(
+                                    usuario.tipoContaDescricao,
+                                    style: Theme.of(context).textTheme.labelSmall,
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.edit_outlined, size: 20),
+                                  tooltip: 'Editar usuário',
+                                  onPressed: () => _openEditUser(usuario, capitulos),
+                                ),
+                              ],
                             ),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.edit_outlined, size: 20),
-                            tooltip: 'Editar usuário',
-                            onPressed: () => _openEditUser(usuario, capitulos),
-                          ),
-                        ],
-                      ),
                     ),
                   );
                 },

@@ -1,0 +1,94 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.api_deps import require_admin
+from app.core.security import create_invite_token, decode_invite_token, hash_password
+from app.db.models import Capitulo, Usuario
+from app.db.session import get_db
+from app.schemas import ConviteInfoOut, ConviteOut, ConviteRegisterIn, UsuarioOut
+
+router = APIRouter()
+
+
+@router.post("", response_model=ConviteOut)
+def create_invite(
+    capitulo_id: UUID | None = None,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_admin),
+):
+    """Gera um link de convite para o capítulo ativo do admin (ou para o
+    capítulo escolhido, no caso do admin sem capítulo fixo). Qualquer
+    pessoa com o link pode se cadastrar; o cadastro entra como "Pendente"
+    até um administrador aprovar."""
+    resolved_capitulo_id = capitulo_id if current_user.perfil_acesso == "admin" and capitulo_id else current_user.capitulo_id
+    if resolved_capitulo_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Selecione um capítulo para gerar o convite",
+        )
+
+    capitulo = db.get(Capitulo, resolved_capitulo_id)
+    if capitulo is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Capítulo não encontrado")
+
+    token = create_invite_token(str(capitulo.id))
+    return ConviteOut(token=token, capitulo_id=capitulo.id, capitulo_nome=capitulo.nome)
+
+
+@router.get("/{token}", response_model=ConviteInfoOut)
+def get_invite_info(token: str, db: Session = Depends(get_db)):
+    """Endpoint público: usado pela tela de cadastro para confirmar que o
+    link é válido e mostrar qual capítulo a pessoa está entrando."""
+    capitulo_id = decode_invite_token(token)
+    if capitulo_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Convite inválido ou expirado")
+
+    capitulo = db.get(Capitulo, UUID(capitulo_id))
+    if capitulo is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Capítulo não encontrado")
+    return ConviteInfoOut(capitulo_nome=capitulo.nome)
+
+
+@router.post("/{token}/register", response_model=UsuarioOut, status_code=status.HTTP_201_CREATED)
+def register_via_invite(token: str, payload: ConviteRegisterIn, db: Session = Depends(get_db)):
+    """Cadastro público via link de convite. O usuário nasce com
+    status "Pendente" — só passa a poder logar depois que um administrador
+    aprovar (ver PATCH /users/{id})."""
+    capitulo_id = decode_invite_token(token)
+    if capitulo_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Convite inválido ou expirado")
+
+    capitulo = db.get(Capitulo, UUID(capitulo_id))
+    if capitulo is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Capítulo não encontrado")
+
+    email = payload.email.strip().lower()
+    nickname = payload.nickname.strip().lower() if payload.nickname else None
+
+    if db.query(Usuario).filter(Usuario.email == email).first() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Já existe um usuário com este e-mail"
+        )
+    if nickname is not None and db.query(Usuario).filter(Usuario.nickname == nickname).first() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Já existe um usuário com este apelido"
+        )
+
+    usuario = Usuario(
+        nome=payload.nome,
+        email=email,
+        nickname=nickname,
+        senha_hash=hash_password(payload.senha),
+        perfil_acesso="membro",
+        capitulo_id=capitulo.id,
+        cep=payload.cep,
+        cidade=payload.cidade,
+        estado=payload.estado,
+        status="Pendente",
+    )
+    db.add(usuario)
+    db.commit()
+    db.refresh(usuario)
+    return usuario
