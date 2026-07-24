@@ -1,8 +1,9 @@
 # Blueprint do Render para o backend do Conecta DeMolay.
 # No dashboard do Render: New > Blueprint > selecione este repositório.
 # Depois de criado, preencha manualmente (no dashboard) as env vars marcadas
-# com `sync: false` abaixo: DATABASE_URL (do Supabase) e ALLOWED_ORIGINS
-# (URL do Firebase Hosting).
+# com `sync: false` abaixo: DATABASE_URL (do Supabase), ALLOWED_ORIGINS
+# (URL do Firebase Hosting) e as três do Supabase Storage (upload de
+# imagens): SUPABASE_URL, SUPABASE_SERVICE_KEY, SUPABASE_STORAGE_BUCKET.
 services:
   - type: web
     name: conecta-demolay-api
@@ -22,4 +23,10 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: ALLOWED_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
         sync: false
