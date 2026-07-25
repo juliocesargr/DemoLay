@@ -338,7 +338,19 @@ class ConviteOut(BaseModel):
 
 
 class ConviteInfoOut(BaseModel):
+    capitulo_id: UUID
     capitulo_nome: str
+
+
+class CapituloPublicOut(BaseModel):
+    """Versão enxuta de CapituloOut usada no seletor de capítulo do
+    cadastro externo (endpoint público, sem autenticação)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    nome: str
+    numero: int
 
 
 class ConviteRegisterIn(BaseModel):
@@ -349,6 +361,9 @@ class ConviteRegisterIn(BaseModel):
     cep: str | None = None
     cidade: str | None = None
     estado: str | None = None
+    # Permite trocar o capítulo sugerido pelo convite por outro qualquer,
+    # já que a tela de cadastro externo agora mostra um seletor.
+    capitulo_id: UUID | None = None
 
 
 Token.model_rebuild()

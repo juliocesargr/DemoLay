@@ -232,6 +232,7 @@ class ApiClient {
     String? cep,
     String? cidade,
     String? estado,
+    String? capituloId,
   }) async {
     final response = await http.post(
       Uri.parse('$baseUrl/invites/$inviteToken/register'),
@@ -244,9 +245,17 @@ class ApiClient {
         'cep': ?cep,
         'cidade': ?cidade,
         'estado': ?estado,
+        'capitulo_id': ?capituloId,
       }),
     );
     return Usuario.fromJson(_decodeObject(response));
+  }
+
+  /// Endpoint público: lista de capítulos para o seletor da tela de
+  /// cadastro externo.
+  Future<List<CapituloOption>> getPublicChapters() async {
+    final response = await http.get(Uri.parse('$baseUrl/invites/capitulos'));
+    return _decodeList(response).map((e) => CapituloOption.fromJson(e)).toList();
   }
 
   Future<List<Capitulo>> listChapters(String token) async {

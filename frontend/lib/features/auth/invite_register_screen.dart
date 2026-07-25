@@ -20,14 +20,29 @@ class InviteRegisterScreen extends StatefulWidget {
   State<InviteRegisterScreen> createState() => _InviteRegisterScreenState();
 }
 
+class _InviteData {
+  final ConviteInfo info;
+  final List<CapituloOption> capitulos;
+
+  _InviteData(this.info, this.capitulos);
+}
+
 class _InviteRegisterScreenState extends State<InviteRegisterScreen> {
   final ApiClient _api = ApiClient();
-  late Future<ConviteInfo> _inviteFuture;
+  late Future<_InviteData> _inviteFuture;
 
   @override
   void initState() {
     super.initState();
-    _inviteFuture = _api.getInviteInfo(widget.inviteToken);
+    _inviteFuture = _load();
+  }
+
+  Future<_InviteData> _load() async {
+    final results = await Future.wait([
+      _api.getInviteInfo(widget.inviteToken),
+      _api.getPublicChapters(),
+    ]);
+    return _InviteData(results[0] as ConviteInfo, results[1] as List<CapituloOption>);
   }
 
   @override
@@ -38,7 +53,7 @@ class _InviteRegisterScreenState extends State<InviteRegisterScreen> {
           padding: const EdgeInsets.all(24.0),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
-            child: FutureBuilder<ConviteInfo>(
+            child: FutureBuilder<_InviteData>(
               future: _inviteFuture,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
@@ -51,9 +66,11 @@ class _InviteRegisterScreenState extends State<InviteRegisterScreen> {
                         : 'Não foi possível validar este convite.',
                   );
                 }
+                final data = snapshot.data!;
                 return _InviteForm(
                   inviteToken: widget.inviteToken,
-                  capituloNome: snapshot.data!.capituloNome,
+                  capitulos: data.capitulos,
+                  capituloIdSugerido: data.info.capituloId,
                 );
               },
             ),
@@ -95,9 +112,14 @@ class _InviteError extends StatelessWidget {
 
 class _InviteForm extends StatefulWidget {
   final String inviteToken;
-  final String capituloNome;
+  final List<CapituloOption> capitulos;
+  final String capituloIdSugerido;
 
-  const _InviteForm({required this.inviteToken, required this.capituloNome});
+  const _InviteForm({
+    required this.inviteToken,
+    required this.capitulos,
+    required this.capituloIdSugerido,
+  });
 
   @override
   State<_InviteForm> createState() => _InviteFormState();
@@ -115,12 +137,20 @@ class _InviteFormState extends State<_InviteForm> {
   final _cidadeController = TextEditingController();
   final _estadoController = TextEditingController();
 
+  late String? _capituloId = widget.capitulos.any((c) => c.id == widget.capituloIdSugerido)
+      ? widget.capituloIdSugerido
+      : (widget.capitulos.isNotEmpty ? widget.capitulos.first.id : null);
+
   bool _enviando = false;
   bool _enviado = false;
   String? _erro;
 
   Future<void> _enviar() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_capituloId == null) {
+      setState(() => _erro = 'Selecione um capítulo');
+      return;
+    }
 
     setState(() {
       _enviando = true;
@@ -137,6 +167,7 @@ class _InviteFormState extends State<_InviteForm> {
         cep: _cepController.text.trim().isEmpty ? null : _cepController.text.trim(),
         cidade: _cidadeController.text.trim().isEmpty ? null : _cidadeController.text.trim(),
         estado: _estadoController.text.trim().isEmpty ? null : _estadoController.text.trim(),
+        capituloId: _capituloId,
       );
       setState(() => _enviado = true);
     } on ApiException catch (e) {
@@ -185,7 +216,7 @@ class _InviteFormState extends State<_InviteForm> {
           Icon(Icons.shield, size: 72, color: Theme.of(context).colorScheme.primary),
           const SizedBox(height: 16),
           Text(
-            'Cadastro — ${widget.capituloNome}',
+            'Cadastro',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
           ),
@@ -195,6 +226,18 @@ class _InviteFormState extends State<_InviteForm> {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 24),
+          DropdownButtonFormField<String>(
+            initialValue: _capituloId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Capítulo', border: OutlineInputBorder()),
+            items: widget.capitulos
+                .map((c) => DropdownMenuItem(
+                    value: c.id, child: Text('${c.nome} nº ${c.numero}', overflow: TextOverflow.ellipsis)))
+                .toList(),
+            onChanged: (v) => setState(() => _capituloId = v),
+            validator: (v) => v == null ? 'Selecione o capítulo' : null,
+          ),
+          const SizedBox(height: 12),
           if (_erro != null) ...[
             Container(
               padding: const EdgeInsets.all(12.0),

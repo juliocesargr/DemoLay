@@ -5,11 +5,18 @@ from sqlalchemy.orm import Session
 
 from app.api_deps import require_admin
 from app.core.security import create_invite_token, decode_invite_token, hash_password
-from app.db.models import Capitulo, Usuario
+from app.db.models import Capitulo, Notificacao, Usuario
 from app.db.session import get_db
-from app.schemas import ConviteInfoOut, ConviteOut, ConviteRegisterIn, UsuarioOut
+from app.schemas import CapituloPublicOut, ConviteInfoOut, ConviteOut, ConviteRegisterIn, UsuarioOut
 
 router = APIRouter()
+
+
+@router.get("/capitulos", response_model=list[CapituloPublicOut])
+def list_public_chapters(db: Session = Depends(get_db)):
+    """Endpoint público: lista os capítulos para o seletor da tela de
+    cadastro externo, permitindo trocar o capítulo sugerido pelo convite."""
+    return db.query(Capitulo).order_by(Capitulo.nome).all()
 
 
 @router.post("", response_model=ConviteOut)
@@ -48,19 +55,46 @@ def get_invite_info(token: str, db: Session = Depends(get_db)):
     capitulo = db.get(Capitulo, UUID(capitulo_id))
     if capitulo is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Capítulo não encontrado")
-    return ConviteInfoOut(capitulo_nome=capitulo.nome)
+    return ConviteInfoOut(capitulo_id=capitulo.id, capitulo_nome=capitulo.nome)
+
+
+def _notificar_admins_cadastro_pendente(db: Session, usuario: Usuario, capitulo: Capitulo) -> None:
+    """Avisa os administradores (do capítulo escolhido, mais os admins sem
+    capítulo fixo, que supervisionam todos) que há um cadastro novo
+    aguardando aprovação."""
+    admins = (
+        db.query(Usuario)
+        .filter(
+            Usuario.perfil_acesso == "admin",
+            (Usuario.capitulo_id == capitulo.id) | (Usuario.capitulo_id.is_(None)),
+        )
+        .all()
+    )
+    if not admins:
+        return
+
+    mensagem = f'Novo cadastro pendente de aprovação: "{usuario.nome}" ({capitulo.nome})'
+    db.add_all(
+        [
+            Notificacao(usuario_id=admin.id, tipo="cadastro_pendente", mensagem=mensagem)
+            for admin in admins
+        ]
+    )
+    db.commit()
 
 
 @router.post("/{token}/register", response_model=UsuarioOut, status_code=status.HTTP_201_CREATED)
 def register_via_invite(token: str, payload: ConviteRegisterIn, db: Session = Depends(get_db)):
     """Cadastro público via link de convite. O usuário nasce com
     status "Pendente" — só passa a poder logar depois que um administrador
-    aprovar (ver PATCH /users/{id})."""
-    capitulo_id = decode_invite_token(token)
-    if capitulo_id is None:
+    aprovar (ver PATCH /users/{id}). O capítulo sugerido pelo convite pode
+    ser trocado por qualquer outro através de `payload.capitulo_id`."""
+    token_capitulo_id = decode_invite_token(token)
+    if token_capitulo_id is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Convite inválido ou expirado")
 
-    capitulo = db.get(Capitulo, UUID(capitulo_id))
+    capitulo_id = payload.capitulo_id or UUID(token_capitulo_id)
+    capitulo = db.get(Capitulo, capitulo_id)
     if capitulo is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Capítulo não encontrado")
 
@@ -91,4 +125,6 @@ def register_via_invite(token: str, payload: ConviteRegisterIn, db: Session = De
     db.add(usuario)
     db.commit()
     db.refresh(usuario)
+
+    _notificar_admins_cadastro_pendente(db, usuario, capitulo)
     return usuario

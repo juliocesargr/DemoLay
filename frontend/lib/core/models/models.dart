@@ -572,11 +572,33 @@ class Convite {
 }
 
 class ConviteInfo {
+  final String capituloId;
   final String capituloNome;
 
-  ConviteInfo({required this.capituloNome});
+  ConviteInfo({required this.capituloId, required this.capituloNome});
 
   factory ConviteInfo.fromJson(Map<String, dynamic> json) {
-    return ConviteInfo(capituloNome: json['capitulo_nome'] as String);
+    return ConviteInfo(
+      capituloId: json['capitulo_id'] as String,
+      capituloNome: json['capitulo_nome'] as String,
+    );
+  }
+}
+
+/// Versão enxuta de [Capitulo] usada no seletor de capítulo da tela de
+/// cadastro externo (endpoint público, não expõe história/contatos/logo).
+class CapituloOption {
+  final String id;
+  final String nome;
+  final int numero;
+
+  CapituloOption({required this.id, required this.nome, required this.numero});
+
+  factory CapituloOption.fromJson(Map<String, dynamic> json) {
+    return CapituloOption(
+      id: json['id'] as String,
+      nome: json['nome'] as String,
+      numero: json['numero'] as int,
+    );
   }
 }
