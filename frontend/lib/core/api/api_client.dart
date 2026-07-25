@@ -462,6 +462,18 @@ class ApiClient {
     return Evento.fromJson(_decodeObject(response));
   }
 
+  /// Altera o status do ciclo de vida da reunião (agendada/cancelada/
+  /// finalizada). Restrito ao organizador, Mestre Conselheiro ou admin;
+  /// uma vez "finalizada" o backend rejeita novas mudanças.
+  Future<Evento> updateStatusReuniao(String token, String eventId, String statusReuniao) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/events/$eventId/status-reuniao'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'status_reuniao': statusReuniao}),
+    );
+    return Evento.fromJson(_decodeObject(response));
+  }
+
   Future<Evento> createEvent(
     String token, {
     required String titulo,

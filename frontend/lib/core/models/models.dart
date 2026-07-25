@@ -136,6 +136,7 @@ class Evento {
   final DateTime? aprovadoEm;
   final String? motivoRejeicao;
   final String? ata;
+  final String statusReuniao; // agendada | cancelada | finalizada
   final String? minhaPresenca;
 
   Evento({
@@ -157,11 +158,15 @@ class Evento {
     this.aprovadoEm,
     this.motivoRejeicao,
     this.ata,
+    this.statusReuniao = 'agendada',
     this.minhaPresenca,
   });
 
   bool get isPendente => status == 'pendente';
   bool get isAprovado => status == 'aprovado';
+  bool get reuniaoAgendada => statusReuniao == 'agendada';
+  bool get reuniaoCancelada => statusReuniao == 'cancelada';
+  bool get reuniaoFinalizada => statusReuniao == 'finalizada';
 
   /// Combina a data (`AAAA-MM-DD`) e a hora (`HH:MM:SS`) retornadas pela API
   /// em um único DateTime para facilitar a formatação na UI.
@@ -199,6 +204,7 @@ class Evento {
           json['aprovado_em'] != null ? DateTime.parse(json['aprovado_em'] as String) : null,
       motivoRejeicao: json['motivo_rejeicao'] as String?,
       ata: json['ata'] as String?,
+      statusReuniao: json['status_reuniao'] as String? ?? 'agendada',
       minhaPresenca: json['minha_presenca'] as String?,
     );
   }
@@ -595,6 +601,7 @@ class AtaReuniao {
   final String? audioUrl;
   final String status;
   final String? erroMsg;
+  final Usuario? iniciadoPor;
   final String? transcricao;
   final String? ata;
   final String? resumoExecutivo;
@@ -616,6 +623,7 @@ class AtaReuniao {
     this.audioUrl,
     required this.status,
     this.erroMsg,
+    this.iniciadoPor,
     this.transcricao,
     this.ata,
     this.resumoExecutivo,
@@ -643,6 +651,9 @@ class AtaReuniao {
       audioUrl: json['audio_url'] as String?,
       status: json['status'] as String,
       erroMsg: json['erro_msg'] as String?,
+      iniciadoPor: json['iniciado_por'] != null
+          ? Usuario.fromJson(json['iniciado_por'] as Map<String, dynamic>)
+          : null,
       transcricao: json['transcricao'] as String?,
       ata: json['ata'] as String?,
       resumoExecutivo: json['resumo_executivo'] as String?,

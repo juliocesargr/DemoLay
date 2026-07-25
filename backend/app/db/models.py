@@ -71,6 +71,11 @@ class Evento(Base):
     aprovado_em = Column(DateTime, nullable=True)
     motivo_rejeicao = Column(Text, nullable=True)
 
+    # Status do ciclo de vida da reunião em si (distinto do `status` acima,
+    # que é sobre aprovação do Mestre Conselheiro). Uma vez "finalizada",
+    # não pode mais mudar de status.
+    status_reuniao = Column(String, default="agendada")  # agendada, cancelada, finalizada
+
     capitulo = relationship("Capitulo", back_populates="eventos")
     organizador = relationship("Usuario", foreign_keys=[organizador_id])
     aprovado_por = relationship("Usuario", foreign_keys=[aprovado_por_id])
@@ -184,6 +189,10 @@ class AtaReuniao(Base):
     evento_id = Column(UUID(as_uuid=True), ForeignKey("eventos.id"), unique=True)
     capitulo_id = Column(UUID(as_uuid=True), ForeignKey("capitulos.id"))
     criado_por_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
+    # Quem de fato clicou em "iniciar gravação" desta vez — pode ser
+    # diferente do organizador do evento (ex.: Mestre Conselheiro ou admin
+    # gravando no lugar dele). Atualizado a cada novo envio de áudio.
+    iniciado_por_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=True)
 
     audio_url = Column(String, nullable=True)
     # pendente (áudio enviado, ainda não processado) | processando |
@@ -211,6 +220,7 @@ class AtaReuniao(Base):
     evento = relationship("Evento")
     capitulo = relationship("Capitulo")
     criado_por = relationship("Usuario", foreign_keys=[criado_por_id])
+    iniciado_por = relationship("Usuario", foreign_keys=[iniciado_por_id])
     aprovada_por = relationship("Usuario", foreign_keys=[aprovada_por_id])
 
 

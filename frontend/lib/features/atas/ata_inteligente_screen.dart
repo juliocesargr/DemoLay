@@ -30,12 +30,14 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
   final ApiClient _api = ApiClient();
   final AudioRecorder _recorder = AudioRecorder();
 
+  late Evento _evento;
   AtaReuniao? _ata;
   bool _carregando = true;
   String? _erroCarregar;
 
   bool _gravando = false;
   bool _enviando = false;
+  bool _alterandoStatusReuniao = false;
   Duration _tempoGravado = Duration.zero;
   Timer? _timerGravacao;
   Timer? _timerPolling;
@@ -52,6 +54,7 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
   @override
   void initState() {
     super.initState();
+    _evento = widget.evento;
     _carregar();
   }
 
@@ -75,7 +78,7 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
       _erroCarregar = null;
     });
     try {
-      final ata = await _api.getAta(AuthSession.instance.token!, widget.evento.id);
+      final ata = await _api.getAta(AuthSession.instance.token!, _evento.id);
       _aplicarAta(ata);
     } on ApiException catch (e) {
       // 404 = ainda não existe ata para este evento (fluxo normal).
@@ -123,7 +126,7 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
     _timerPolling?.cancel();
     _timerPolling = Timer.periodic(const Duration(seconds: 5), (_) async {
       try {
-        final ata = await _api.getAta(AuthSession.instance.token!, widget.evento.id);
+        final ata = await _api.getAta(AuthSession.instance.token!, _evento.id);
         if (!mounted) return;
         _aplicarAta(ata);
       } catch (_) {
@@ -134,7 +137,62 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
 
   // ---------------- Gravação ----------------
 
+  Future<bool> _confirmar(String titulo, String mensagem, {String confirmarLabel = 'Continuar'}) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(titulo),
+        content: Text(mensagem),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(confirmarLabel)),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
   Future<void> _iniciarGravacao() async {
+    if (_evento.reuniaoCancelada || _evento.reuniaoFinalizada) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não é possível gravar: esta reunião está ${_evento.statusReuniao}.')),
+        );
+      }
+      return;
+    }
+
+    final usuarioAtual = AuthSession.instance.currentUser;
+    if (usuarioAtual != null && usuarioAtual.id != _evento.organizadorId) {
+      final prosseguir = await _confirmar(
+        'Gravar no lugar do organizador?',
+        'Esta reunião foi organizada por ${_evento.organizador.nome}. '
+            'A gravação será iniciada por você (${usuarioAtual.nome}) e isso ficará registrado. Deseja continuar?',
+        confirmarLabel: 'Iniciar gravação',
+      );
+      if (!prosseguir) return;
+    }
+
+    final agora = DateTime.now();
+    final agendado = _evento.dataHora;
+    final diferentesDias =
+        agora.year != agendado.year || agora.month != agendado.month || agora.day != agendado.day;
+    final diferencaMinutos = agora.difference(agendado).inMinutes.abs();
+    if (diferentesDias || diferencaMinutos > 30) {
+      final f = DateFormat('dd/MM/yyyy HH:mm');
+      final prosseguir = await _confirmar(
+        'Horário diferente do agendado',
+        'Esta reunião estava marcada para ${f.format(agendado)}, mas o horário atual é diferente. '
+            'Deseja iniciar a gravação mesmo assim?',
+        confirmarLabel: 'Iniciar mesmo assim',
+      );
+      if (!prosseguir) return;
+    }
+
+    await _iniciarGravacaoDeFato();
+  }
+
+  Future<void> _iniciarGravacaoDeFato() async {
     try {
       if (!await _recorder.hasPermission()) {
         if (mounted) {
@@ -191,7 +249,7 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
 
       final ata = await _api.uploadAtaAudio(
         AuthSession.instance.token!,
-        widget.evento.id,
+        _evento.id,
         bytes,
         'reuniao.$ext',
         mime.split(';').first,
@@ -277,6 +335,39 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
     });
   }
 
+  // ---------------- Status da reunião ----------------
+
+  Future<void> _alterarStatusReuniao(String novoStatus, {required String titulo, required String mensagem}) async {
+    final prosseguir = await _confirmar(titulo, mensagem, confirmarLabel: 'Confirmar');
+    if (!prosseguir) return;
+    setState(() => _alterandoStatusReuniao = true);
+    try {
+      final atualizado = await _api.updateStatusReuniao(AuthSession.instance.token!, _evento.id, novoStatus);
+      setState(() => _evento = atualizado);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Reunião marcada como $novoStatus.')));
+      }
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+    } finally {
+      if (mounted) setState(() => _alterandoStatusReuniao = false);
+    }
+  }
+
+  Future<void> _finalizarReuniao() => _alterarStatusReuniao(
+        'finalizada',
+        titulo: 'Finalizar reunião?',
+        mensagem: 'Depois de finalizada, o status da reunião não pode mais ser alterado. Deseja continuar?',
+      );
+
+  Future<void> _cancelarReuniao() => _alterarStatusReuniao(
+        'cancelada',
+        titulo: 'Cancelar reunião?',
+        mensagem: 'A reunião será marcada como cancelada e não será mais possível gravar a ata. Deseja continuar?',
+      );
+
   // ---------------- UI ----------------
 
   @override
@@ -322,15 +413,69 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
     return _buildConcluido(ata);
   }
 
+  Color _corStatusReuniao(BuildContext context) {
+    switch (_evento.statusReuniao) {
+      case 'cancelada':
+        return context.statusColors.danger;
+      case 'finalizada':
+        return context.statusColors.success;
+      default:
+        return Theme.of(context).colorScheme.primary;
+    }
+  }
+
   Widget _buildCabecalhoEvento() {
     final f = DateFormat('dd/MM/yyyy');
+    final ata = _ata;
+    final iniciadoPorOutro = ata?.iniciadoPor != null && ata!.iniciadoPor!.id != _evento.organizadorId;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(widget.evento.titulo,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-        Text('${f.format(widget.evento.data)} • ${widget.evento.local}',
+        Row(
+          children: [
+            Expanded(
+              child: Text(_evento.titulo,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+            ),
+            Chip(
+              label: Text(_evento.statusReuniao.toUpperCase(), style: const TextStyle(fontSize: 11)),
+              backgroundColor: _corStatusReuniao(context).withValues(alpha: 0.15),
+              labelStyle: TextStyle(color: _corStatusReuniao(context)),
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ],
+        ),
+        Text('${f.format(_evento.data)} • ${_evento.local}',
             style: Theme.of(context).textTheme.bodySmall),
+        if (iniciadoPorOutro)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Gravação iniciada por: ${ata.iniciadoPor!.nome}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic),
+            ),
+          ),
+        if (!_evento.reuniaoFinalizada)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Wrap(
+              spacing: AppSpacing.sm,
+              children: [
+                if (!_evento.reuniaoCancelada)
+                  OutlinedButton.icon(
+                    onPressed: _alterandoStatusReuniao ? null : _cancelarReuniao,
+                    icon: const Icon(Icons.event_busy, size: 18),
+                    label: const Text('Cancelar reunião'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: _alterandoStatusReuniao ? null : _finalizarReuniao,
+                  icon: const Icon(Icons.event_available, size: 18),
+                  label: const Text('Finalizar reunião'),
+                ),
+              ],
+            ),
+          ),
         const Divider(height: AppSpacing.lg),
       ],
     );

@@ -99,6 +99,30 @@ def _run_light_migrations() -> None:
     _add_coluna_texto_se_faltando("eventos", "cidade")
     _add_coluna_texto_se_faltando("eventos", "estado")
 
+    if "eventos" in tabelas:
+        colunas_evento = {c["name"] for c in inspector.get_columns("eventos")}
+        if "status_reuniao" not in colunas_evento:
+            with engine.begin() as conn:
+                if is_pg:
+                    conn.execute(text("ALTER TABLE eventos ADD COLUMN IF NOT EXISTS status_reuniao VARCHAR"))
+                else:
+                    conn.execute(text("ALTER TABLE eventos ADD COLUMN status_reuniao VARCHAR"))
+                conn.execute(text("UPDATE eventos SET status_reuniao = 'agendada' WHERE status_reuniao IS NULL"))
+
+    if "atas_reuniao" in tabelas:
+        colunas_ata = {c["name"] for c in inspector.get_columns("atas_reuniao")}
+        if "iniciado_por_id" not in colunas_ata:
+            with engine.begin() as conn:
+                if is_pg:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE atas_reuniao "
+                            "ADD COLUMN IF NOT EXISTS iniciado_por_id UUID REFERENCES usuarios(id)"
+                        )
+                    )
+                else:
+                    conn.execute(text("ALTER TABLE atas_reuniao ADD COLUMN iniciado_por_id CHAR(32)"))
+
 
 def get_db():
     db = SessionLocal()

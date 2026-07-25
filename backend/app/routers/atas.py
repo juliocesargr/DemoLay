@@ -107,6 +107,11 @@ async def enviar_audio(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evento não encontrado")
     if not _pode_gerenciar_ata(current_user, evento):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão para gerar a ata")
+    if evento.status_reuniao in ("cancelada", "finalizada"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Não é possível gravar: esta reunião está {evento.status_reuniao}",
+        )
 
     content = await file.read()
     audio_url = await upload_audio(content, file.content_type or "", folder="atas")
@@ -121,6 +126,9 @@ async def enviar_audio(
         db.add(ata)
 
     # Reenviar áudio reinicia o processamento e descarta artefatos antigos.
+    # `iniciado_por_id` registra quem de fato gravou desta vez — pode não
+    # ser o organizador (ex.: Mestre Conselheiro/admin gravando por ele).
+    ata.iniciado_por_id = current_user.id
     ata.audio_url = audio_url
     ata.status = "processando"
     ata.erro_msg = None

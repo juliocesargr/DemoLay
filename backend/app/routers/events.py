@@ -11,6 +11,7 @@ from app.db.session import get_db
 from app.routers.social import _to_post_out
 from app.schemas import (
     STATUS_PRESENCA_VALIDOS,
+    STATUS_REUNIAO_VALIDOS,
     EventoIn,
     EventoOut,
     EventoRejectIn,
@@ -18,6 +19,7 @@ from app.schemas import (
     PresencaOut,
     PresencaUpdate,
     SocialPostOut,
+    StatusReuniaoIn,
 )
 
 router = APIRouter()
@@ -423,6 +425,39 @@ def _get_event_or_404(db: Session, event_id: UUID) -> Evento:
 
 def _pode_gerenciar_frequencia(current_user: Usuario, evento: Evento) -> bool:
     return current_user.perfil_acesso in ("admin", "mestre_conselheiro") or current_user.id == evento.organizador_id
+
+
+@router.post("/{event_id}/status-reuniao", response_model=EventoOut)
+def alterar_status_reuniao(
+    event_id: UUID,
+    payload: StatusReuniaoIn,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Muda o status da reunião (agendada/cancelada/finalizada). Restrito
+    ao organizador, Mestre Conselheiro ou admin. Uma vez "finalizada", o
+    status não pode mais ser alterado."""
+    evento = _get_event_or_404(db, event_id)
+    if not _pode_gerenciar_frequencia(current_user, evento):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Você não tem permissão para alterar o status desta reunião",
+        )
+    if payload.status_reuniao not in STATUS_REUNIAO_VALIDOS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"status_reuniao deve ser um de: {', '.join(STATUS_REUNIAO_VALIDOS)}",
+        )
+    if evento.status_reuniao == "finalizada":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Esta reunião já foi finalizada e não pode mais mudar de status",
+        )
+
+    evento.status_reuniao = payload.status_reuniao
+    db.commit()
+    db.refresh(evento)
+    return evento
 
 
 @router.get("/{event_id}/attendance", response_model=list[PresencaOut])

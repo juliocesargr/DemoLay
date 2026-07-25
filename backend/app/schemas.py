@@ -125,9 +125,19 @@ class EventoOut(BaseModel):
     aprovado_em: datetime | None = None
     motivo_rejeicao: str | None = None
     ata: str | None = None
+    # Status do ciclo de vida da reunião (agendada/cancelada/finalizada),
+    # distinto do `status` acima (que é sobre aprovação).
+    status_reuniao: str = "agendada"
     # Presença do próprio usuário logado neste evento (RSVP), não persistida
     # no modelo — calculada na hora de montar a resposta.
     minha_presenca: str | None = None
+
+
+STATUS_REUNIAO_VALIDOS = ("agendada", "cancelada", "finalizada")
+
+
+class StatusReuniaoIn(BaseModel):
+    status_reuniao: str  # agendada | cancelada | finalizada
 
 
 class EventoIn(BaseModel):
@@ -375,6 +385,8 @@ class AtaReuniaoOut(BaseModel):
     audio_url: str | None = None
     status: str  # pendente | processando | concluido | erro
     erro_msg: str | None = None
+    iniciado_por_id: UUID | None = None
+    iniciado_por: UsuarioOut | None = None
     transcricao: str | None = None
     ata: str | None = None
     resumo_executivo: str | None = None

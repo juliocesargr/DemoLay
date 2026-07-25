@@ -233,6 +233,37 @@ Color _corStatus(BuildContext context, String status) {
   }
 }
 
+Color _corStatusReuniao(BuildContext context, String statusReuniao) {
+  final colors = context.statusColors;
+  switch (statusReuniao) {
+    case 'cancelada':
+      return colors.danger;
+    case 'finalizada':
+      return colors.success;
+    default:
+      return Theme.of(context).colorScheme.primary;
+  }
+}
+
+class _StatusReuniaoBadge extends StatelessWidget {
+  final String statusReuniao;
+
+  const _StatusReuniaoBadge({required this.statusReuniao});
+
+  @override
+  Widget build(BuildContext context) {
+    final cor = _corStatusReuniao(context, statusReuniao);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: cor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
+      child: Text(
+        statusReuniao.toUpperCase(),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: cor, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+}
+
 /// Somente o administrador ou quem criou o evento pode editá-lo (o backend
 /// aplica a mesma regra, esta checagem é só para exibir/esconder o botão).
 bool _podeEditarEvento(Evento evento) {
@@ -396,7 +427,14 @@ class _AgendaTabState extends State<_AgendaTab> {
               backgroundColor: Theme.of(context).colorScheme.primaryContainer,
               child: Icon(_iconeTipo(event.tipo), color: Theme.of(context).colorScheme.primary),
             ),
-            title: Text(event.titulo, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(event.titulo, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                ),
+                if (!event.reuniaoAgendada) _StatusReuniaoBadge(statusReuniao: event.statusReuniao),
+              ],
+            ),
             subtitle: Text(
               '${tiposEvento[event.tipo] ?? event.tipo} • Responsável: ${event.organizador.nome}',
               style: textTheme.bodySmall,
