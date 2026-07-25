@@ -210,37 +210,6 @@ class Evento {
   }
 }
 
-class Mensalidade {
-  final String id;
-  final String usuarioId;
-  final String mesReferencia;
-  final double valor;
-  final String status;
-  final DateTime? dataPagamento;
-
-  Mensalidade({
-    required this.id,
-    required this.usuarioId,
-    required this.mesReferencia,
-    required this.valor,
-    required this.status,
-    this.dataPagamento,
-  });
-
-  factory Mensalidade.fromJson(Map<String, dynamic> json) {
-    return Mensalidade(
-      id: json['id'] as String,
-      usuarioId: json['usuario_id'] as String,
-      mesReferencia: json['mes_referencia'] as String,
-      valor: (json['valor'] as num).toDouble(),
-      status: json['status'] as String,
-      dataPagamento: json['data_pagamento'] != null
-          ? DateTime.parse(json['data_pagamento'] as String)
-          : null,
-    );
-  }
-}
-
 class Aviso {
   final String id;
   final String titulo;
@@ -357,6 +326,8 @@ String statusLancamentoLabel(String status) {
       return 'Pago';
     case 'recebido':
       return 'Recebido';
+    case 'aguardando_aprovacao':
+      return 'Aguardando aprovação';
     default:
       return 'Pendente';
   }
@@ -373,10 +344,13 @@ class LancamentoFinanceiro {
   final String categoria;
   final String descricao;
   final double valor;
-  final String status; // pendente | pago | recebido
+  final String status; // pendente | aguardando_aprovacao | pago | recebido
   final DateTime dataVencimento;
   final DateTime? dataPagamento;
   final String? comprovanteUrl;
+  final String? motivoRejeicao;
+  final String? aprovadoPorId;
+  final Usuario? aprovadoPor;
   final DateTime criadoEm;
   final String? parcelaGrupoId;
   final int? parcelaNumero;
@@ -397,6 +371,9 @@ class LancamentoFinanceiro {
     required this.dataVencimento,
     this.dataPagamento,
     this.comprovanteUrl,
+    this.motivoRejeicao,
+    this.aprovadoPorId,
+    this.aprovadoPor,
     required this.criadoEm,
     this.parcelaGrupoId,
     this.parcelaNumero,
@@ -405,7 +382,12 @@ class LancamentoFinanceiro {
 
   bool get isReceita => tipo == 'receita';
   bool get isPendente => status == 'pendente';
+  bool get isAguardandoAprovacao => status == 'aguardando_aprovacao';
   bool get isParcela => parcelaTotal != null;
+  /// Mensalidade/receita vinculada a um membro específico: é o único tipo
+  /// de lançamento em que o próprio Demolay anexa comprovante e passa pelo
+  /// fluxo de aprovação do Mestre/Admin.
+  bool get isMensalidadePessoal => tipo == 'receita' && usuarioId != null;
 
   factory LancamentoFinanceiro.fromJson(Map<String, dynamic> json) {
     return LancamentoFinanceiro(
@@ -427,6 +409,11 @@ class LancamentoFinanceiro {
           ? DateTime.parse(json['data_pagamento'] as String)
           : null,
       comprovanteUrl: json['comprovante_url'] as String?,
+      motivoRejeicao: json['motivo_rejeicao'] as String?,
+      aprovadoPorId: json['aprovado_por_id'] as String?,
+      aprovadoPor: json['aprovado_por'] != null
+          ? Usuario.fromJson(json['aprovado_por'] as Map<String, dynamic>)
+          : null,
       criadoEm: DateTime.parse(json['criado_em'] as String),
       parcelaGrupoId: json['parcela_grupo_id'] as String?,
       parcelaNumero: json['parcela_numero'] as int?,

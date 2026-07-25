@@ -282,6 +282,9 @@ class LancamentoFinanceiroOut(BaseModel):
     data_vencimento: date
     data_pagamento: datetime | None = None
     comprovante_url: str | None = None
+    motivo_rejeicao: str | None = None
+    aprovado_por_id: UUID | None = None
+    aprovado_por: UsuarioOut | None = None
     criado_em: datetime
     parcela_grupo_id: UUID | None = None
     parcela_numero: int | None = None
@@ -306,6 +309,10 @@ class LancamentoFinanceiroIn(BaseModel):
 
 class LancamentoFinanceiroUpdate(BaseModel):
     status: str  # pago | recebido | pendente
+
+
+class ReprovarComprovanteIn(BaseModel):
+    motivo: str | None = None
 
 
 class ParcelasMensalidadeIn(BaseModel):

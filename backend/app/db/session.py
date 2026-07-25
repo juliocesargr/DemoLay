@@ -123,6 +123,27 @@ def _run_light_migrations() -> None:
                 else:
                     conn.execute(text("ALTER TABLE atas_reuniao ADD COLUMN iniciado_por_id CHAR(32)"))
 
+    if "lancamentos_financeiros" in tabelas:
+        colunas_lancamento = {c["name"] for c in inspector.get_columns("lancamentos_financeiros")}
+        with engine.begin() as conn:
+            if "motivo_rejeicao" not in colunas_lancamento:
+                if is_pg:
+                    conn.execute(
+                        text("ALTER TABLE lancamentos_financeiros ADD COLUMN IF NOT EXISTS motivo_rejeicao TEXT")
+                    )
+                else:
+                    conn.execute(text("ALTER TABLE lancamentos_financeiros ADD COLUMN motivo_rejeicao TEXT"))
+            if "aprovado_por_id" not in colunas_lancamento:
+                if is_pg:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE lancamentos_financeiros "
+                            "ADD COLUMN IF NOT EXISTS aprovado_por_id UUID REFERENCES usuarios(id)"
+                        )
+                    )
+                else:
+                    conn.execute(text("ALTER TABLE lancamentos_financeiros ADD COLUMN aprovado_por_id CHAR(32)"))
+
 
 def get_db():
     db = SessionLocal()

@@ -236,10 +236,14 @@ class LancamentoFinanceiro(Base):
     categoria = Column(String, nullable=False)
     descricao = Column(Text, nullable=False)
     valor = Column(Float, nullable=False)
-    status = Column(String, default="pendente")  # pendente, pago, recebido
+    status = Column(String, default="pendente")  # pendente, aguardando_aprovacao, pago, recebido
     data_vencimento = Column(Date, nullable=False)
     data_pagamento = Column(DateTime, nullable=True)
     comprovante_url = Column(String, nullable=True)
+    # Preenchido quando o Mestre/Admin reprova o comprovante anexado pelo
+    # Demolay — o lançamento volta para "pendente" para um novo envio.
+    motivo_rejeicao = Column(Text, nullable=True)
+    aprovado_por_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=True)
     criado_em = Column(DateTime, default=datetime.utcnow)
 
     # Quando a receita é gerada como um plano de mensalidades (várias
@@ -254,3 +258,4 @@ class LancamentoFinanceiro(Base):
     evento = relationship("Evento")
     usuario = relationship("Usuario", foreign_keys=[usuario_id])
     criado_por = relationship("Usuario", foreign_keys=[criado_por_id])
+    aprovado_por = relationship("Usuario", foreign_keys=[aprovado_por_id])

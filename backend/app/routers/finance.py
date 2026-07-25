@@ -2,11 +2,12 @@ import uuid
 from datetime import date, datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from fpdf import FPDF
 from sqlalchemy.orm import Session
 
 from app.api_deps import get_current_user, get_current_user_from_header_or_query
+from app.core.storage import upload_documento
 from app.db.models import LancamentoFinanceiro, Usuario
 from app.db.session import get_db
 from app.schemas import (
@@ -18,6 +19,7 @@ from app.schemas import (
     LancamentoFinanceiroOut,
     LancamentoFinanceiroUpdate,
     ParcelasMensalidadeIn,
+    ReprovarComprovanteIn,
 )
 
 router = APIRouter()
@@ -374,6 +376,155 @@ def create_entry(
         status="pendente",
     )
     db.add(entry)
+    db.commit()
+    db.refresh(entry)
+    return entry
+
+
+@router.get("/entries/mine", response_model=list[LancamentoFinanceiroOut])
+def list_my_entries(
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Lançamentos (mensalidades/parcelas) vinculados ao próprio usuário
+    logado — acessível a qualquer membro, sem passar por `_require_admin`."""
+    return (
+        db.query(LancamentoFinanceiro)
+        .filter(LancamentoFinanceiro.usuario_id == current_user.id)
+        .order_by(LancamentoFinanceiro.data_vencimento.desc())
+        .all()
+    )
+
+
+def _e_mensalidade_pessoal(entry: LancamentoFinanceiro) -> bool:
+    """Receita vinculada a um usuário específico (ex.: mensalidade) — é a
+    única categoria de lançamento em que o próprio Demolay participa do
+    fluxo, anexando comprovante para aprovação do Mestre/Admin."""
+    return entry.tipo == "receita" and entry.usuario_id is not None
+
+
+def _pode_anexar_comprovante(current_user: Usuario, entry: LancamentoFinanceiro) -> bool:
+    if _e_mensalidade_pessoal(entry):
+        return current_user.id == entry.usuario_id or current_user.perfil_acesso in (
+            "admin",
+            "mestre_conselheiro",
+        )
+    # Despesas (e receitas não vinculadas a um membro) só o admin anexa.
+    return current_user.perfil_acesso == "admin"
+
+
+def _pode_aprovar_comprovante(current_user: Usuario) -> bool:
+    return current_user.perfil_acesso in ("admin", "mestre_conselheiro")
+
+
+@router.post("/entries/{entry_id}/comprovante", response_model=LancamentoFinanceiroOut)
+async def anexar_comprovante(
+    entry_id: UUID,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Anexa o comprovante de pagamento (imagem ou PDF) a um lançamento.
+
+    Para mensalidades (receita vinculada a um usuário), anexar o
+    comprovante é obrigatório antes da aprovação: o próprio Demolay envia
+    e o lançamento muda para "aguardando_aprovacao", travado até o
+    Mestre/Admin aprovar ou reprovar. Para despesas, é só um anexo
+    opcional (nota fiscal) que o admin pode adicionar a qualquer momento,
+    sem mudar o status."""
+    entry = db.get(LancamentoFinanceiro, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lançamento não encontrado")
+    if not _pode_anexar_comprovante(current_user, entry):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Você não tem permissão para anexar comprovante a este lançamento",
+        )
+
+    if _e_mensalidade_pessoal(entry):
+        if entry.status == "aguardando_aprovacao":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Já existe um comprovante aguardando aprovação para este lançamento",
+            )
+        if entry.status in ("pago", "recebido"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Este lançamento já foi confirmado e não aceita novo comprovante",
+            )
+
+    content = await file.read()
+    url = await upload_documento(content, file.content_type or "", folder="comprovantes")
+
+    entry.comprovante_url = url
+    if _e_mensalidade_pessoal(entry):
+        entry.status = "aguardando_aprovacao"
+        entry.motivo_rejeicao = None
+        entry.aprovado_por_id = None
+    db.commit()
+    db.refresh(entry)
+    return entry
+
+
+@router.post("/entries/{entry_id}/aprovar", response_model=LancamentoFinanceiroOut)
+def aprovar_comprovante(
+    entry_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Aprova o comprovante de uma mensalidade: confirma o recebimento.
+    Restrito ao Mestre Conselheiro ou admin."""
+    entry = db.get(LancamentoFinanceiro, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lançamento não encontrado")
+    if not _pode_aprovar_comprovante(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas o Mestre Conselheiro ou administrador podem aprovar pagamentos",
+        )
+    if entry.status != "aguardando_aprovacao":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Este lançamento não está aguardando aprovação",
+        )
+
+    entry.status = "recebido"
+    entry.data_pagamento = datetime.now(timezone.utc)
+    entry.aprovado_por_id = current_user.id
+    entry.motivo_rejeicao = None
+    db.commit()
+    db.refresh(entry)
+    return entry
+
+
+@router.post("/entries/{entry_id}/reprovar", response_model=LancamentoFinanceiroOut)
+def reprovar_comprovante(
+    entry_id: UUID,
+    payload: ReprovarComprovanteIn,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Reprova o comprovante de uma mensalidade: volta para "pendente" para
+    que o Demolay envie um novo comprovante. Restrito ao Mestre
+    Conselheiro ou admin."""
+    entry = db.get(LancamentoFinanceiro, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lançamento não encontrado")
+    if not _pode_aprovar_comprovante(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas o Mestre Conselheiro ou administrador podem reprovar pagamentos",
+        )
+    if entry.status != "aguardando_aprovacao":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Este lançamento não está aguardando aprovação",
+        )
+
+    entry.status = "pendente"
+    entry.motivo_rejeicao = payload.motivo
+    entry.aprovado_por_id = None
+    entry.data_pagamento = None
     db.commit()
     db.refresh(entry)
     return entry

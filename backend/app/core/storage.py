@@ -30,6 +30,13 @@ _EXTENSAO_AUDIO = {
 }
 TAMANHO_MAXIMO_AUDIO_BYTES = 100 * 1024 * 1024  # 100 MB (reunião longa)
 
+# Comprovantes de pagamento (mensalidades/despesas): imagem ou PDF.
+_EXTENSAO_DOCUMENTO = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "application/pdf": "pdf",
+}
+
 
 async def _enviar_ao_storage(content: bytes, content_type: str, caminho: str) -> str:
     """Envia bytes ao Supabase Storage e devolve a URL pública. Fatorado
@@ -105,6 +112,34 @@ async def upload_audio(content: bytes, content_type: str, *, folder: str = "atas
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Áudio muito grande (máximo 100 MB).",
+        )
+
+    caminho = f"{folder}/{uuid.uuid4()}.{extensao}"
+    return await _enviar_ao_storage(content, base_type, caminho)
+
+
+async def upload_documento(content: bytes, content_type: str, *, folder: str) -> str:
+    """Envia um comprovante de pagamento (imagem ou PDF) ao Storage — usado
+    tanto pelo Demolay anexando o comprovante da mensalidade quanto pelo
+    admin anexando nota fiscal de uma despesa."""
+    if not settings.storage_configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Upload de comprovantes não está configurado no servidor",
+        )
+
+    base_type = (content_type or "").split(";")[0].strip().lower()
+    extensao = _EXTENSAO_DOCUMENTO.get(base_type)
+    if extensao is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Formato não suportado. Use JPG, PNG ou PDF.",
+        )
+
+    if len(content) > TAMANHO_MAXIMO_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Arquivo muito grande (máximo 8 MB).",
         )
 
     caminho = f"{folder}/{uuid.uuid4()}.{extensao}"

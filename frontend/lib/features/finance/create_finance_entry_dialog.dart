@@ -4,6 +4,7 @@ import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
 import '../../core/widgets/responsive_dialog.dart';
+import 'comprovante_picker.dart';
 
 const List<String> categoriasReceita = ['Mensalidades', 'Doações', 'Eventos', 'Outros'];
 const List<String> categoriasDespesa = ['Eventos', 'Manutenção', 'Material', 'Taxas', 'Outros'];
@@ -44,7 +45,6 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
 
   final _descricaoController = TextEditingController();
   final _valorController = TextEditingController();
-  final _comprovanteController = TextEditingController();
 
   String _tipo = 'despesa';
   String _categoria = categoriasDespesa.first;
@@ -52,7 +52,10 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
   String? _eventoId;
   String? _usuarioId;
   bool _salvando = false;
+  bool _anexando = false;
   String? _erro;
+  ComprovanteArquivo? _comprovante;
+  String? _comprovanteUrl;
 
   List<String> get _categorias => _tipo == 'receita' ? categoriasReceita : categoriasDespesa;
 
@@ -66,6 +69,29 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
       lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
     );
     if (picked != null) setState(() => _dataVencimento = picked);
+  }
+
+  Future<void> _anexarComprovante() async {
+    final arquivo = await pickComprovante();
+    if (arquivo == null) return;
+
+    setState(() => _anexando = true);
+    try {
+      final url = await _api.uploadDocument(
+        AuthSession.instance.token!,
+        arquivo.bytes,
+        arquivo.nome,
+        arquivo.mimeType,
+      );
+      setState(() {
+        _comprovante = arquivo;
+        _comprovanteUrl = url;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _erro = 'Erro ao anexar comprovante: $e');
+    } finally {
+      if (mounted) setState(() => _anexando = false);
+    }
   }
 
   Future<void> _save() async {
@@ -98,7 +124,7 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
         capituloId: widget.capituloId,
         eventoId: _eventoId,
         usuarioId: _usuarioId,
-        comprovanteUrl: _comprovanteController.text.trim(),
+        comprovanteUrl: _comprovanteUrl,
       );
       if (mounted) Navigator.of(context).pop(entry);
     } catch (e) {
@@ -200,12 +226,16 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
                   onChanged: (v) => setState(() => _eventoId = v),
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
-                  controller: _comprovanteController,
-                  decoration: const InputDecoration(
-                    labelText: 'URL do comprovante/nota fiscal (opcional)',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.attach_file),
+                OutlinedButton.icon(
+                  onPressed: _anexando ? null : _anexarComprovante,
+                  icon: _anexando
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.attach_file),
+                  label: Text(
+                    _comprovante != null
+                        ? 'Comprovante: ${_comprovante!.nome}'
+                        : 'Anexar comprovante/nota fiscal (opcional)',
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 if (_erro != null) ...[
@@ -233,7 +263,6 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
   void dispose() {
     _descricaoController.dispose();
     _valorController.dispose();
-    _comprovanteController.dispose();
     super.dispose();
   }
 }

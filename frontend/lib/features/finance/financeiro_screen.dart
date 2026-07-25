@@ -11,6 +11,7 @@ import '../../core/theme/spacing.dart';
 import '../../core/widgets/content_width.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
+import 'comprovante_picker.dart';
 import 'create_finance_entry_dialog.dart';
 import 'gerar_parcelas_dialog.dart';
 
@@ -200,6 +201,73 @@ class _LancamentosTabState extends State<_LancamentosTab> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
       }
+    }
+  }
+
+  Future<void> _anexarComprovante(LancamentoFinanceiro entry) async {
+    final arquivo = await pickComprovante();
+    if (arquivo == null) return;
+    try {
+      await _api.uploadComprovante(
+        AuthSession.instance.token!,
+        entry.id,
+        arquivo.bytes,
+        arquivo.nome,
+        arquivo.mimeType,
+      );
+      await _refresh();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro ao anexar: $e')));
+    }
+  }
+
+  Future<void> _verComprovante(LancamentoFinanceiro entry) async {
+    if (entry.comprovanteUrl == null) return;
+    final ok = await launchUrl(Uri.parse(entry.comprovanteUrl!), mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível abrir o comprovante')));
+    }
+  }
+
+  Future<void> _aprovarComprovante(LancamentoFinanceiro entry) async {
+    try {
+      await _api.aprovarComprovante(AuthSession.instance.token!, entry.id);
+      await _refresh();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+    }
+  }
+
+  Future<void> _reprovarComprovante(LancamentoFinanceiro entry) async {
+    final motivoController = TextEditingController();
+    final motivo = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reprovar comprovante'),
+        content: TextField(
+          controller: motivoController,
+          decoration: const InputDecoration(
+            labelText: 'Motivo (opcional)',
+            border: OutlineInputBorder(),
+          ),
+          maxLines: 2,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: context.statusColors.danger),
+            onPressed: () => Navigator.of(context).pop(motivoController.text.trim()),
+            child: const Text('Reprovar'),
+          ),
+        ],
+      ),
+    );
+    if (motivo == null) return;
+    try {
+      await _api.reprovarComprovante(AuthSession.instance.token!, entry.id, motivo: motivo.isEmpty ? null : motivo);
+      await _refresh();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
     }
   }
 
@@ -426,6 +494,14 @@ class _LancamentosTabState extends State<_LancamentosTab> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
+                      if (entry.isMensalidadePessoal && entry.isPendente && entry.motivoRejeicao != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Comprovante reprovado: ${entry.motivoRejeicao}',
+                            style: textTheme.bodySmall?.copyWith(color: context.statusColors.danger),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -445,12 +521,43 @@ class _LancamentosTabState extends State<_LancamentosTab> {
               alignment: WrapAlignment.end,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                if (entry.isPendente)
-                  TextButton(
-                    onPressed: () => _markAs(entry, isReceita ? 'recebido' : 'pago'),
-                    child: Text(isReceita ? 'Marcar recebido' : 'Marcar pago'),
+                if (entry.comprovanteUrl != null)
+                  TextButton.icon(
+                    onPressed: () => _verComprovante(entry),
+                    icon: const Icon(Icons.attach_file, size: 18),
+                    label: const Text('Ver comprovante'),
                   ),
-                if (!entry.isPendente)
+                if (entry.isMensalidadePessoal) ...[
+                  if (entry.isAguardandoAprovacao) ...[
+                    TextButton(
+                      onPressed: () => _reprovarComprovante(entry),
+                      style: TextButton.styleFrom(foregroundColor: context.statusColors.danger),
+                      child: const Text('Reprovar'),
+                    ),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: context.statusColors.success),
+                      onPressed: () => _aprovarComprovante(entry),
+                      child: const Text('Aprovar'),
+                    ),
+                  ] else if (entry.isPendente)
+                    TextButton(
+                      onPressed: () => _markAs(entry, 'recebido'),
+                      child: const Text('Marcar recebido (sem comprovante)'),
+                    ),
+                ] else ...[
+                  if (entry.isPendente)
+                    TextButton(
+                      onPressed: () => _markAs(entry, isReceita ? 'recebido' : 'pago'),
+                      child: Text(isReceita ? 'Marcar recebido' : 'Marcar pago'),
+                    ),
+                  if (!isReceita && entry.comprovanteUrl == null)
+                    TextButton.icon(
+                      onPressed: () => _anexarComprovante(entry),
+                      icon: const Icon(Icons.attach_file, size: 18),
+                      label: const Text('Anexar comprovante'),
+                    ),
+                ],
+                if (entry.status == 'pago' || entry.status == 'recebido')
                   TextButton.icon(
                     onPressed: () => _openReceipt(entry),
                     icon: const Icon(Icons.receipt_long, size: 18),
@@ -742,7 +849,9 @@ class _DashboardTabState extends State<_DashboardTab> {
 }
 
 // ---------------------------------------------------------------------------
-// Aba de mensalidades pessoais (já existia, mantida)
+// Aba de mensalidades pessoais: parcelas reais (LancamentoFinanceiro)
+// vinculadas ao próprio usuário logado. O Demolay anexa o comprovante de
+// pagamento (obrigatório) e aguarda a aprovação do Mestre/Admin.
 // ---------------------------------------------------------------------------
 
 class _MensalidadesTab extends StatefulWidget {
@@ -754,25 +863,82 @@ class _MensalidadesTab extends StatefulWidget {
 
 class _MensalidadesTabState extends State<_MensalidadesTab> {
   final ApiClient _api = ApiClient();
-  late Future<List<Mensalidade>> _duesFuture;
+  late Future<List<LancamentoFinanceiro>> _future;
+  final Set<String> _anexando = {};
 
   @override
   void initState() {
     super.initState();
-    _duesFuture = _api.getDues(AuthSession.instance.token!);
+    _future = _api.getMyFinanceEntries(AuthSession.instance.token!);
   }
 
   Future<void> _refresh() async {
-    setState(() => _duesFuture = _api.getDues(AuthSession.instance.token!));
-    await _duesFuture;
+    setState(() => _future = _api.getMyFinanceEntries(AuthSession.instance.token!));
+    await _future;
+  }
+
+  Future<void> _anexarComprovante(LancamentoFinanceiro entry) async {
+    final arquivo = await pickComprovante();
+    if (arquivo == null) return;
+
+    setState(() => _anexando.add(entry.id));
+    try {
+      await _api.uploadComprovante(
+        AuthSession.instance.token!,
+        entry.id,
+        arquivo.bytes,
+        arquivo.nome,
+        arquivo.mimeType,
+      );
+      await _refresh();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Comprovante enviado! Aguarde a aprovação.')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro ao anexar: $e')));
+    } finally {
+      if (mounted) setState(() => _anexando.remove(entry.id));
+    }
+  }
+
+  Future<void> _verComprovante(LancamentoFinanceiro entry) async {
+    if (entry.comprovanteUrl == null) return;
+    final ok = await launchUrl(Uri.parse(entry.comprovanteUrl!), mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Não foi possível abrir o comprovante')));
+    }
+  }
+
+  Color _corStatus(BuildContext context, LancamentoFinanceiro entry) {
+    switch (entry.status) {
+      case 'recebido':
+        return context.statusColors.success;
+      case 'aguardando_aprovacao':
+        return context.statusColors.info;
+      default:
+        return context.statusColors.warning;
+    }
+  }
+
+  IconData _iconeStatus(LancamentoFinanceiro entry) {
+    switch (entry.status) {
+      case 'recebido':
+        return Icons.check_circle;
+      case 'aguardando_aprovacao':
+        return Icons.hourglass_top;
+      default:
+        return Icons.pending;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
       onRefresh: _refresh,
-      child: FutureBuilder<List<Mensalidade>>(
-        future: _duesFuture,
+      child: FutureBuilder<List<LancamentoFinanceiro>>(
+        future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -780,49 +946,92 @@ class _MensalidadesTabState extends State<_MensalidadesTab> {
           if (snapshot.hasError) {
             return ErrorState(error: snapshot.error!, onRetry: _refresh);
           }
-          final dues = snapshot.data ?? [];
-          if (dues.isEmpty) {
+          final entries = snapshot.data ?? [];
+          if (entries.isEmpty) {
             return const EmptyState(
               icon: Icons.receipt_long_outlined,
               message: 'Nenhuma mensalidade encontrada.',
             );
           }
           final formatter = DateFormat('dd/MM/yyyy');
+          final currency = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
           return ContentWidth(
             child: ListView.builder(
               padding: const EdgeInsets.all(AppSpacing.md),
-              itemCount: dues.length,
+              itemCount: entries.length,
               itemBuilder: (context, index) {
-                final due = dues[index];
-                final isPago = due.status == 'Pago';
-                final statusColor = isPago ? context.statusColors.success : context.statusColors.warning;
+                final entry = entries[index];
+                final statusColor = _corStatus(context, entry);
+                final anexando = _anexando.contains(entry.id);
                 return Card(
                   margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: statusColor.withValues(alpha: 0.15),
-                      child: Icon(
-                        isPago ? Icons.check_circle : Icons.pending,
-                        color: statusColor,
-                      ),
-                    ),
-                    title: Text('Referente a ${due.mesReferencia}'),
-                    subtitle: Text(
-                      due.dataPagamento != null
-                          ? 'Pago em ${formatter.format(due.dataPagamento!)}'
-                          : 'Aguardando pagamento',
-                    ),
-                    trailing: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.listGap),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'R\$ ${due.valor.toStringAsFixed(2)}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: CircleAvatar(
+                            backgroundColor: statusColor.withValues(alpha: 0.15),
+                            child: Icon(_iconeStatus(entry), color: statusColor),
+                          ),
+                          title: Text(
+                            '${entry.descricao}${entry.isParcela ? ' • Parcela ${entry.parcelaNumero}/${entry.parcelaTotal}' : ''}',
+                          ),
+                          subtitle: Text('Vencimento: ${formatter.format(entry.dataVencimento)}'),
+                          trailing: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                currency.format(entry.valor),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              Text(
+                                statusLancamentoLabel(entry.status),
+                                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: statusColor),
+                              ),
+                            ],
+                          ),
                         ),
-                        Text(
-                          due.status,
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: statusColor),
+                        if (entry.isPendente && entry.motivoRejeicao != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                            child: Text(
+                              'Comprovante reprovado: ${entry.motivoRejeicao}',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: context.statusColors.danger),
+                            ),
+                          ),
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpacing.sm,
+                          children: [
+                            if (entry.comprovanteUrl != null)
+                              TextButton.icon(
+                                onPressed: () => _verComprovante(entry),
+                                icon: const Icon(Icons.attach_file, size: 18),
+                                label: const Text('Ver comprovante'),
+                              ),
+                            if (entry.isPendente)
+                              FilledButton.icon(
+                                onPressed: anexando ? null : () => _anexarComprovante(entry),
+                                icon: anexando
+                                    ? const SizedBox(
+                                        width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                    : const Icon(Icons.upload_file, size: 18),
+                                label: Text(entry.motivoRejeicao != null ? 'Reenviar comprovante' : 'Anexar comprovante'),
+                              ),
+                            if (entry.isAguardandoAprovacao)
+                              Text(
+                                'Aguardando aprovação',
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: statusColor),
+                              ),
+                          ],
                         ),
                       ],
                     ),

@@ -288,14 +288,6 @@ class ApiClient {
     return Capitulo.fromJson(_decodeObject(response));
   }
 
-  Future<List<Mensalidade>> getDues(String token) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/dues'),
-      headers: _authHeaders(token),
-    );
-    return _decodeList(response).map((e) => Mensalidade.fromJson(e)).toList();
-  }
-
   Future<List<Aviso>> getAnnouncements(String token) async {
     final response = await http.get(
       Uri.parse('$baseUrl/announcements'),
@@ -756,6 +748,83 @@ class ApiClient {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw _errorFor(response);
     }
+  }
+
+  /// Lançamentos (mensalidades/parcelas) vinculados ao próprio usuário
+  /// logado — acessível a qualquer membro, não só admin.
+  Future<List<LancamentoFinanceiro>> getMyFinanceEntries(String token) async {
+    final response = await http.get(Uri.parse('$baseUrl/finance/entries/mine'), headers: _authHeaders(token));
+    return _decodeList(response).map((e) => LancamentoFinanceiro.fromJson(e)).toList();
+  }
+
+  /// Envia um documento genérico (imagem ou PDF) e devolve a URL pública —
+  /// usado para anexar comprovante já na criação do lançamento, antes de o
+  /// registro existir (por isso não é um upload vinculado a um entryId).
+  Future<String> uploadDocument(
+    String token,
+    List<int> bytes,
+    String filename,
+    String mimeType, {
+    String folder = 'comprovantes',
+  }) async {
+    final uri = Uri.parse('$baseUrl/uploads/document').replace(queryParameters: {'folder': folder});
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Authorization'] = 'Bearer $token'
+      ..files.add(http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: filename,
+        contentType: http_parser.MediaType.parse(mimeType),
+      ));
+    final streamedResponse = await request.send();
+    final response = await http.Response.fromStream(streamedResponse);
+    final data = _decodeObject(response);
+    return data['url'] as String;
+  }
+
+  /// Anexa o comprovante (imagem ou PDF) a um lançamento já existente. Para
+  /// mensalidades, isso muda o status para "aguardando_aprovacao"; para
+  /// despesas, só atualiza o anexo.
+  Future<LancamentoFinanceiro> uploadComprovante(
+    String token,
+    String entryId,
+    List<int> bytes,
+    String filename,
+    String mimeType,
+  ) async {
+    final uri = Uri.parse('$baseUrl/finance/entries/$entryId/comprovante');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Authorization'] = 'Bearer $token'
+      ..files.add(http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: filename,
+        contentType: http_parser.MediaType.parse(mimeType),
+      ));
+    final streamedResponse = await request.send();
+    final response = await http.Response.fromStream(streamedResponse);
+    return LancamentoFinanceiro.fromJson(_decodeObject(response));
+  }
+
+  /// Aprova o comprovante de uma mensalidade (confirma o recebimento).
+  /// Restrito ao Mestre Conselheiro ou admin.
+  Future<LancamentoFinanceiro> aprovarComprovante(String token, String entryId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/finance/entries/$entryId/aprovar'),
+      headers: _authHeaders(token),
+    );
+    return LancamentoFinanceiro.fromJson(_decodeObject(response));
+  }
+
+  /// Reprova o comprovante de uma mensalidade (volta para "pendente" para
+  /// reenvio). Restrito ao Mestre Conselheiro ou admin.
+  Future<LancamentoFinanceiro> reprovarComprovante(String token, String entryId, {String? motivo}) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/finance/entries/$entryId/reprovar'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'motivo': ?motivo}),
+    );
+    return LancamentoFinanceiro.fromJson(_decodeObject(response));
   }
 
   Future<FinanceDashboard> getFinanceDashboard(String token, {String? capituloId}) async {
