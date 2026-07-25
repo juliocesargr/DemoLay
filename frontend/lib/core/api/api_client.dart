@@ -815,6 +815,105 @@ class ApiClient {
     return uri.toString();
   }
 
+  // ---------------------------------------------------------------------
+  // Assistente Inteligente de Atas
+  // ---------------------------------------------------------------------
+
+  /// Retorna a ata (e o status de processamento) de um evento. Lança
+  /// ApiException 404 se ainda não houver ata para o evento.
+  Future<AtaReuniao> getAta(String token, String eventId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/events/$eventId/ata'),
+      headers: _authHeaders(token),
+    );
+    return AtaReuniao.fromJson(_decodeObject(response));
+  }
+
+  /// Envia o áudio da reunião (gravado no app) e inicia a transcrição +
+  /// geração dos artefatos. A ata volta com status 'processando'.
+  Future<AtaReuniao> uploadAtaAudio(
+    String token,
+    String eventId,
+    List<int> bytes,
+    String filename,
+    String mimeType,
+  ) async {
+    final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/events/$eventId/ata/audio'))
+      ..headers['Authorization'] = 'Bearer $token'
+      ..files.add(http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: filename,
+        contentType: http_parser.MediaType.parse(mimeType),
+      ));
+    final streamed = await request.send();
+    final response = await http.Response.fromStream(streamed);
+    return AtaReuniao.fromJson(_decodeObject(response));
+  }
+
+  Future<AtaReuniao> reprocessAta(String token, String ataId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/atas/$ataId/reprocess'),
+      headers: _authHeaders(token),
+    );
+    return AtaReuniao.fromJson(_decodeObject(response));
+  }
+
+  Future<AtaReuniao> updateAta(
+    String token,
+    String ataId, {
+    String? ata,
+    String? resumoExecutivo,
+    String? decisoes,
+    String? pendencias,
+    String? tarefas,
+    String? proximosEventos,
+    String? transcricao,
+  }) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/atas/$ataId'),
+      headers: _authHeaders(token),
+      body: jsonEncode({
+        'ata': ?ata,
+        'resumo_executivo': ?resumoExecutivo,
+        'decisoes': ?decisoes,
+        'pendencias': ?pendencias,
+        'tarefas': ?tarefas,
+        'proximos_eventos': ?proximosEventos,
+        'transcricao': ?transcricao,
+      }),
+    );
+    return AtaReuniao.fromJson(_decodeObject(response));
+  }
+
+  Future<AtaReuniao> approveAta(String token, String ataId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/atas/$ataId/approve'),
+      headers: _authHeaders(token),
+    );
+    return AtaReuniao.fromJson(_decodeObject(response));
+  }
+
+  Future<void> deleteAta(String token, String ataId) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/atas/$ataId'),
+      headers: _authHeaders(token),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) throw _errorFor(response);
+  }
+
+  Future<List<AtaReuniao>> searchAtas(String token, {String? capituloId, String? q}) async {
+    final params = <String, String>{'capitulo_id': ?capituloId, 'q': ?q};
+    final uri = Uri.parse('$baseUrl/atas').replace(queryParameters: params.isEmpty ? null : params);
+    final response = await http.get(uri, headers: _authHeaders(token));
+    return _decodeList(response).map((e) => AtaReuniao.fromJson(e)).toList();
+  }
+
+  /// URL do PDF da ata (aberto direto no navegador, token via query param).
+  String ataPdfUrl(String token, String ataId) {
+    return '$baseUrl/atas/$ataId/pdf?access_token=$token';
+  }
+
   Map<String, dynamic> _decodeObject(http.Response response) {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;

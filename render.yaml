@@ -30,3 +30,14 @@ services:
         sync: false
       - key: SUPABASE_STORAGE_BUCKET
         sync: false
+      # Assistente Inteligente de Atas (ver ai_worker/README.md). Sem
+      # AI_WORKER_URL o módulo de atas por IA fica desabilitado (503), sem
+      # afetar o resto do app.
+      - key: AI_WORKER_URL
+        sync: false
+      - key: AI_WORKER_TOKEN
+        sync: false
+      - key: OLLAMA_MODEL
+        sync: false
+      - key: WHISPER_MODEL
+        sync: false

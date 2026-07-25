@@ -173,6 +173,47 @@ class Notificacao(Base):
     evento = relationship("Evento")
 
 
+class AtaReuniao(Base):
+    """Assistente Inteligente de Atas: guarda o áudio de uma reunião
+    (evento), a transcrição gerada pelo Faster-Whisper e os artefatos
+    gerados pelo Ollama/Gemma 3. Fica vinculada 1-para-1 a um evento."""
+
+    __tablename__ = "atas_reuniao"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    evento_id = Column(UUID(as_uuid=True), ForeignKey("eventos.id"), unique=True)
+    capitulo_id = Column(UUID(as_uuid=True), ForeignKey("capitulos.id"))
+    criado_por_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
+
+    audio_url = Column(String, nullable=True)
+    # pendente (áudio enviado, ainda não processado) | processando |
+    # concluido | erro
+    status = Column(String, default="pendente")
+    erro_msg = Column(Text, nullable=True)
+
+    # Artefatos: a transcrição bruta e os 6 documentos gerados pela IA.
+    # Todos são texto editável (markdown/bullets), permitindo revisão manual.
+    transcricao = Column(Text, nullable=True)
+    ata = Column(Text, nullable=True)
+    resumo_executivo = Column(Text, nullable=True)
+    decisoes = Column(Text, nullable=True)
+    pendencias = Column(Text, nullable=True)
+    tarefas = Column(Text, nullable=True)  # tarefas com responsáveis
+    proximos_eventos = Column(Text, nullable=True)
+
+    aprovada = Column(Boolean, default=False)
+    aprovada_por_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=True)
+    aprovada_em = Column(DateTime, nullable=True)
+
+    criado_em = Column(DateTime, default=datetime.utcnow)
+    atualizado_em = Column(DateTime, default=datetime.utcnow)
+
+    evento = relationship("Evento")
+    capitulo = relationship("Capitulo")
+    criado_por = relationship("Usuario", foreign_keys=[criado_por_id])
+    aprovada_por = relationship("Usuario", foreign_keys=[aprovada_por_id])
+
+
 class LancamentoFinanceiro(Base):
     __tablename__ = "lancamentos_financeiros"
 

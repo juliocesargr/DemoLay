@@ -1,0 +1,332 @@
+from datetime import datetime, timezone
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Response, UploadFile, status
+from fpdf import FPDF
+from sqlalchemy.orm import Session
+
+from app.api_deps import (
+    get_current_user,
+    get_current_user_from_header_or_query,
+    require_mestre_ou_admin,
+)
+from app.core.ai_ata import processar_audio
+from app.core.storage import upload_audio
+from app.db.models import AtaReuniao, Evento, Usuario
+from app.db.session import SessionLocal, get_db
+from app.schemas import AtaReuniaoOut, AtaReuniaoUpdate
+
+router = APIRouter()
+
+
+def _pode_gerenciar_ata(current_user: Usuario, evento: Evento) -> bool:
+    """Mesma regra da chamada de frequência: admin, Mestre Conselheiro ou
+    quem organizou a reunião pode gerenciar a ata do evento."""
+    return (
+        current_user.perfil_acesso in ("admin", "mestre_conselheiro")
+        or current_user.id == evento.organizador_id
+    )
+
+
+def _resolve_capitulo(current_user: Usuario, capitulo_id: UUID | None) -> UUID | None:
+    if capitulo_id is not None and current_user.perfil_acesso == "admin":
+        return capitulo_id
+    return current_user.capitulo_id
+
+
+def _enriquecer(ata: AtaReuniao) -> AtaReuniao:
+    """Anexa título/data do evento (atributos dinâmicos, fora do modelo)
+    para a resposta, evitando uma consulta extra no cliente."""
+    if ata.evento is not None:
+        ata.evento_titulo = ata.evento.titulo
+        ata.evento_data = ata.evento.data
+    return ata
+
+
+async def _processar_ata_bg(ata_id: UUID) -> None:
+    """Executa em segundo plano: chama o AI worker (transcrição + geração)
+    e grava o resultado na ata. Abre sessão própria porque a sessão da
+    requisição já foi fechada quando a tarefa roda."""
+    db = SessionLocal()
+    try:
+        ata = db.get(AtaReuniao, ata_id)
+        if ata is None or not ata.audio_url:
+            return
+        try:
+            artefatos = await processar_audio(ata.audio_url)
+            for campo, valor in artefatos.items():
+                setattr(ata, campo, valor)
+            ata.status = "concluido"
+            ata.erro_msg = None
+        except HTTPException as e:
+            ata.status = "erro"
+            ata.erro_msg = str(e.detail)
+        except Exception as e:  # noqa: BLE001 - qualquer falha vira status de erro
+            ata.status = "erro"
+            ata.erro_msg = str(e)
+        ata.atualizado_em = datetime.utcnow()
+        db.commit()
+    finally:
+        db.close()
+
+
+@router.get("/events/{event_id}/ata", response_model=AtaReuniaoOut)
+def get_ata(
+    event_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Retorna a ata (e o status de processamento) de um evento. O cliente
+    usa este endpoint tanto para exibir quanto para acompanhar o
+    processamento em andamento (polling)."""
+    evento = db.get(Evento, event_id)
+    if evento is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evento não encontrado")
+    if not _pode_gerenciar_ata(current_user, evento):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão para ver esta ata")
+
+    ata = db.query(AtaReuniao).filter(AtaReuniao.evento_id == event_id).first()
+    if ata is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ata não encontrada")
+    return _enriquecer(ata)
+
+
+@router.post("/events/{event_id}/ata/audio", response_model=AtaReuniaoOut, status_code=status.HTTP_201_CREATED)
+async def enviar_audio(
+    event_id: UUID,
+    background: BackgroundTasks,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Recebe o áudio da reunião (gravado no app ou enviado), guarda no
+    Storage e dispara a transcrição + geração dos artefatos em segundo
+    plano. A ata começa com status 'processando'."""
+    evento = db.get(Evento, event_id)
+    if evento is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evento não encontrado")
+    if not _pode_gerenciar_ata(current_user, evento):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão para gerar a ata")
+
+    content = await file.read()
+    audio_url = await upload_audio(content, file.content_type or "", folder="atas")
+
+    ata = db.query(AtaReuniao).filter(AtaReuniao.evento_id == event_id).first()
+    if ata is None:
+        ata = AtaReuniao(
+            evento_id=event_id,
+            capitulo_id=evento.capitulo_id,
+            criado_por_id=current_user.id,
+        )
+        db.add(ata)
+
+    # Reenviar áudio reinicia o processamento e descarta artefatos antigos.
+    ata.audio_url = audio_url
+    ata.status = "processando"
+    ata.erro_msg = None
+    ata.transcricao = None
+    ata.ata = None
+    ata.resumo_executivo = None
+    ata.decisoes = None
+    ata.pendencias = None
+    ata.tarefas = None
+    ata.proximos_eventos = None
+    ata.aprovada = False
+    ata.aprovada_por_id = None
+    ata.aprovada_em = None
+    ata.atualizado_em = datetime.utcnow()
+    db.commit()
+    db.refresh(ata)
+
+    background.add_task(_processar_ata_bg, ata.id)
+    return _enriquecer(ata)
+
+
+@router.post("/atas/{ata_id}/reprocess", response_model=AtaReuniaoOut)
+def reprocessar(
+    ata_id: UUID,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Tenta gerar os artefatos de novo (ex.: quando o worker estava fora
+    do ar na primeira tentativa). Usa o áudio já enviado."""
+    ata = db.get(AtaReuniao, ata_id)
+    if ata is None or ata.evento is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ata não encontrada")
+    if not _pode_gerenciar_ata(current_user, ata.evento):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão")
+    if not ata.audio_url:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Esta ata não tem áudio")
+
+    ata.status = "processando"
+    ata.erro_msg = None
+    ata.atualizado_em = datetime.utcnow()
+    db.commit()
+    db.refresh(ata)
+
+    background.add_task(_processar_ata_bg, ata.id)
+    return _enriquecer(ata)
+
+
+@router.patch("/atas/{ata_id}", response_model=AtaReuniaoOut)
+def editar_ata(
+    ata_id: UUID,
+    payload: AtaReuniaoUpdate,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Edição manual dos artefatos gerados pela IA (revisão humana)."""
+    ata = db.get(AtaReuniao, ata_id)
+    if ata is None or ata.evento is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ata não encontrada")
+    if not _pode_gerenciar_ata(current_user, ata.evento):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão")
+
+    dados = payload.model_dump(exclude_unset=True)
+    for campo, valor in dados.items():
+        setattr(ata, campo, valor)
+    ata.atualizado_em = datetime.utcnow()
+    db.commit()
+    db.refresh(ata)
+    return _enriquecer(ata)
+
+
+@router.post("/atas/{ata_id}/approve", response_model=AtaReuniaoOut)
+def aprovar_ata(
+    ata_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    ata = db.get(AtaReuniao, ata_id)
+    if ata is None or ata.evento is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ata não encontrada")
+    if not _pode_gerenciar_ata(current_user, ata.evento):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão")
+    if ata.status != "concluido":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Só é possível aprovar uma ata já processada",
+        )
+
+    ata.aprovada = True
+    ata.aprovada_por_id = current_user.id
+    ata.aprovada_em = datetime.now(timezone.utc)
+    ata.atualizado_em = datetime.utcnow()
+    db.commit()
+    db.refresh(ata)
+    return _enriquecer(ata)
+
+
+@router.delete("/atas/{ata_id}", status_code=status.HTTP_204_NO_CONTENT)
+def excluir_ata(
+    ata_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    ata = db.get(AtaReuniao, ata_id)
+    if ata is None or ata.evento is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ata não encontrada")
+    if not _pode_gerenciar_ata(current_user, ata.evento):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão")
+    db.delete(ata)
+    db.commit()
+
+
+@router.get("/atas", response_model=list[AtaReuniaoOut])
+def buscar_atas(
+    capitulo_id: UUID | None = None,
+    q: str | None = None,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_mestre_ou_admin),
+):
+    """Lista/pesquisa as atas do capítulo (título do evento, ata ou resumo).
+    Restrito a Mestre Conselheiro / administradores."""
+    resolved = _resolve_capitulo(current_user, capitulo_id)
+    if resolved is None:
+        return []
+
+    query = (
+        db.query(AtaReuniao)
+        .join(Evento, AtaReuniao.evento_id == Evento.id)
+        .filter(AtaReuniao.capitulo_id == resolved)
+    )
+    if q:
+        termo = f"%{q}%"
+        query = query.filter(
+            Evento.titulo.ilike(termo)
+            | AtaReuniao.ata.ilike(termo)
+            | AtaReuniao.resumo_executivo.ilike(termo)
+        )
+    atas = query.order_by(AtaReuniao.criado_em.desc()).limit(100).all()
+    return [_enriquecer(a) for a in atas]
+
+
+def _pdf_safe(texto: str | None) -> str:
+    """As fontes internas do FPDF só suportam latin-1. Os textos gerados
+    pela IA podem ter caracteres fora disso (aspas curvas, emojis) — troca
+    o que não couber por '?' para não quebrar a geração do PDF."""
+    if not texto:
+        return ""
+    return texto.encode("latin-1", "replace").decode("latin-1")
+
+
+@router.get("/atas/{ata_id}/pdf")
+def exportar_pdf(
+    ata_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user_from_header_or_query),
+):
+    """Exporta a ata completa (todos os artefatos) em PDF."""
+    ata = db.get(AtaReuniao, ata_id)
+    if ata is None or ata.evento is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ata não encontrada")
+    if not _pode_gerenciar_ata(current_user, ata.evento):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão")
+
+    evento = ata.evento
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.set_x(pdf.l_margin)
+    pdf.cell(pdf.epw, 12, "Ata de Reunião - Conecta DeMolay", align="C")
+    pdf.ln(16)
+
+    pdf.set_font("Helvetica", "", 11)
+    cabecalho = [
+        f"Evento: {evento.titulo}",
+        f"Data: {evento.data.strftime('%d/%m/%Y')} as {evento.hora.strftime('%H:%M')}",
+        f"Local: {evento.local}",
+    ]
+    if ata.aprovada and ata.aprovada_por is not None:
+        cabecalho.append(f"Aprovada por: {ata.aprovada_por.nome}")
+    for linha in cabecalho:
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(pdf.epw, 7, _pdf_safe(linha))
+    pdf.ln(4)
+
+    secoes = [
+        ("Resumo Executivo", ata.resumo_executivo),
+        ("Ata da Reunião", ata.ata),
+        ("Decisões Tomadas", ata.decisoes),
+        ("Pendências", ata.pendencias),
+        ("Tarefas e Responsáveis", ata.tarefas),
+        ("Próximos Eventos", ata.proximos_eventos),
+    ]
+    for titulo, conteudo in secoes:
+        if not conteudo:
+            continue
+        pdf.set_font("Helvetica", "B", 13)
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(pdf.epw, 8, _pdf_safe(titulo))
+        pdf.set_font("Helvetica", "", 11)
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(pdf.epw, 6, _pdf_safe(conteudo))
+        pdf.ln(3)
+
+    pdf_bytes = bytes(pdf.output())
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="ata-{ata.id}.pdf"'},
+    )

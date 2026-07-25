@@ -366,4 +366,43 @@ class ConviteRegisterIn(BaseModel):
     capitulo_id: UUID | None = None
 
 
+class AtaReuniaoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    evento_id: UUID
+    capitulo_id: UUID
+    audio_url: str | None = None
+    status: str  # pendente | processando | concluido | erro
+    erro_msg: str | None = None
+    transcricao: str | None = None
+    ata: str | None = None
+    resumo_executivo: str | None = None
+    decisoes: str | None = None
+    pendencias: str | None = None
+    tarefas: str | None = None
+    proximos_eventos: str | None = None
+    aprovada: bool
+    aprovada_por_id: UUID | None = None
+    aprovada_por: UsuarioOut | None = None
+    aprovada_em: datetime | None = None
+    criado_em: datetime
+    atualizado_em: datetime
+    # Dados do evento, para exibir na busca sem uma chamada extra.
+    evento_titulo: str | None = None
+    evento_data: date | None = None
+
+
+class AtaReuniaoUpdate(BaseModel):
+    """Edição manual dos artefatos gerados pela IA. Todos opcionais."""
+
+    ata: str | None = None
+    resumo_executivo: str | None = None
+    decisoes: str | None = None
+    pendencias: str | None = None
+    tarefas: str | None = None
+    proximos_eventos: str | None = None
+    transcricao: str | None = None
+
+
 Token.model_rebuild()

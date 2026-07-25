@@ -9,9 +9,10 @@ import '../../core/theme/spacing.dart';
 import '../../core/widgets/content_width.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
+import '../atas/ata_inteligente_screen.dart';
+import '../atas/buscar_atas_screen.dart';
 import 'attendance_screen.dart';
 import 'create_event_dialog.dart';
-import 'edit_ata_dialog.dart';
 import 'edit_event_dialog.dart';
 import 'attendance_period_report_dialog.dart';
 
@@ -137,6 +138,11 @@ class _EventsScreenState extends State<EventsScreen> with SingleTickerProviderSt
               title: const Text('Relatório de frequência por período'),
               onTap: () => Navigator.of(context).pop('relatorio'),
             ),
+            ListTile(
+              leading: const Icon(Icons.auto_awesome_outlined),
+              title: const Text('Atas das reuniões (IA)'),
+              onTap: () => Navigator.of(context).pop('atas'),
+            ),
           ],
         ),
       ),
@@ -146,6 +152,10 @@ class _EventsScreenState extends State<EventsScreen> with SingleTickerProviderSt
       await _openCreateEvent();
     } else if (escolha == 'relatorio' && mounted) {
       await showAttendancePeriodReportDialog(context);
+    } else if (escolha == 'atas' && mounted) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const BuscarAtasScreen()),
+      );
     }
   }
 
@@ -336,11 +346,6 @@ class _AgendaTabState extends State<_AgendaTab> {
     );
   }
 
-  Future<void> _abrirAta(Evento event) async {
-    final atualizado = await showEditAtaDialog(context, event);
-    if (atualizado != null) refresh();
-  }
-
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
@@ -409,9 +414,11 @@ class _AgendaTabState extends State<_AgendaTab> {
                   ),
                 if (_podeGerenciarFrequencia(event))
                   IconButton(
-                    icon: const Icon(Icons.description_outlined),
-                    tooltip: 'Ata',
-                    onPressed: () => _abrirAta(event),
+                    icon: const Icon(Icons.auto_awesome_outlined),
+                    tooltip: 'Assistente de Ata',
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => AtaInteligenteScreen(evento: event)),
+                    ),
                   ),
                 if (_podeEditarEvento(event))
                   IconButton(

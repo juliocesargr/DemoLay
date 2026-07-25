@@ -585,6 +585,83 @@ class ConviteInfo {
   }
 }
 
+/// Ata inteligente de uma reunião: áudio, transcrição e os artefatos
+/// gerados pela IA (todos editáveis). `status` controla o fluxo:
+/// pendente | processando | concluido | erro.
+class AtaReuniao {
+  final String id;
+  final String eventoId;
+  final String capituloId;
+  final String? audioUrl;
+  final String status;
+  final String? erroMsg;
+  final String? transcricao;
+  final String? ata;
+  final String? resumoExecutivo;
+  final String? decisoes;
+  final String? pendencias;
+  final String? tarefas;
+  final String? proximosEventos;
+  final bool aprovada;
+  final Usuario? aprovadaPor;
+  final DateTime? aprovadaEm;
+  final DateTime criadoEm;
+  final String? eventoTitulo;
+  final DateTime? eventoData;
+
+  AtaReuniao({
+    required this.id,
+    required this.eventoId,
+    required this.capituloId,
+    this.audioUrl,
+    required this.status,
+    this.erroMsg,
+    this.transcricao,
+    this.ata,
+    this.resumoExecutivo,
+    this.decisoes,
+    this.pendencias,
+    this.tarefas,
+    this.proximosEventos,
+    required this.aprovada,
+    this.aprovadaPor,
+    this.aprovadaEm,
+    required this.criadoEm,
+    this.eventoTitulo,
+    this.eventoData,
+  });
+
+  bool get isProcessando => status == 'processando';
+  bool get isConcluido => status == 'concluido';
+  bool get isErro => status == 'erro';
+
+  factory AtaReuniao.fromJson(Map<String, dynamic> json) {
+    return AtaReuniao(
+      id: json['id'] as String,
+      eventoId: json['evento_id'] as String,
+      capituloId: json['capitulo_id'] as String,
+      audioUrl: json['audio_url'] as String?,
+      status: json['status'] as String,
+      erroMsg: json['erro_msg'] as String?,
+      transcricao: json['transcricao'] as String?,
+      ata: json['ata'] as String?,
+      resumoExecutivo: json['resumo_executivo'] as String?,
+      decisoes: json['decisoes'] as String?,
+      pendencias: json['pendencias'] as String?,
+      tarefas: json['tarefas'] as String?,
+      proximosEventos: json['proximos_eventos'] as String?,
+      aprovada: json['aprovada'] as bool? ?? false,
+      aprovadaPor: json['aprovada_por'] != null
+          ? Usuario.fromJson(json['aprovada_por'] as Map<String, dynamic>)
+          : null,
+      aprovadaEm: json['aprovada_em'] != null ? DateTime.parse(json['aprovada_em'] as String) : null,
+      criadoEm: DateTime.parse(json['criado_em'] as String),
+      eventoTitulo: json['evento_titulo'] as String?,
+      eventoData: json['evento_data'] != null ? DateTime.parse(json['evento_data'] as String) : null,
+    );
+  }
+}
+
 /// Versão enxuta de [Capitulo] usada no seletor de capítulo da tela de
 /// cadastro externo (endpoint público, não expõe história/contatos/logo).
 class CapituloOption {

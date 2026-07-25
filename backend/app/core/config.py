@@ -36,6 +36,20 @@ class Settings(BaseSettings):
     supabase_service_key: str = ""
     supabase_storage_bucket: str = "post-images"
 
+    # Assistente Inteligente de Atas. O Faster-Whisper (transcrição) e o
+    # Ollama/Gemma 3 (geração dos artefatos) rodam num serviço à parte (o
+    # "AI worker"), que o backend chama por HTTP. Se `ai_worker_url` estiver
+    # vazio, o módulo de atas por IA fica desabilitado (retorna 503), sem
+    # afetar o resto do app — mesmo padrão do Supabase Storage acima.
+    ai_worker_url: str = ""
+    # Segredo opcional compartilhado com o AI worker (header Authorization),
+    # para o worker não ficar aberto a qualquer um na internet.
+    ai_worker_token: str = ""
+    # Modelo do Ollama e do Whisper repassados ao worker (ele decide o
+    # default se vierem vazios).
+    ollama_model: str = "gemma3:4b"
+    whisper_model: str = "small"
+
     @property
     def allowed_origins_list(self) -> list[str]:
         return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
@@ -43,6 +57,10 @@ class Settings(BaseSettings):
     @property
     def storage_configured(self) -> bool:
         return bool(self.supabase_url and self.supabase_service_key)
+
+    @property
+    def ai_configured(self) -> bool:
+        return bool(self.ai_worker_url)
 
 
 settings = Settings()
