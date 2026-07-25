@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api_deps import get_current_user
-from app.db.models import Comentario, PostLike, SocialPost, Usuario
+from app.db.models import Comentario, Notificacao, PostLike, SocialPost, Usuario
 from app.db.session import get_db
 from app.schemas import (
     ComentarioIn,
@@ -21,6 +21,15 @@ router = APIRouter()
 
 def _pode_editar_post(current_user: Usuario, post: SocialPost) -> bool:
     return current_user.perfil_acesso == "admin" or current_user.id == post.usuario_id
+
+
+def _notificar_autor(db: Session, post: SocialPost, current_user: Usuario, tipo: str, mensagem: str) -> None:
+    """Avisa quem publicou o post sobre uma curtida ou comentário —
+    exceto quando a própria pessoa curte/comenta na própria publicação."""
+    if current_user.id == post.usuario_id:
+        return
+    db.add(Notificacao(usuario_id=post.usuario_id, tipo=tipo, mensagem=mensagem))
+    db.commit()
 
 
 def _to_post_out(post: SocialPost, current_user: Usuario) -> SocialPostOut:
@@ -135,6 +144,16 @@ def toggle_like(
 
     db.commit()
     db.refresh(post)
+
+    if curtido:
+        _notificar_autor(
+            db,
+            post,
+            current_user,
+            "curtida",
+            f'{current_user.nome} curtiu sua publicação: "{post.conteudo[:60]}"',
+        )
+
     return LikeToggleOut(curtidas_count=len(post.curtidas), curtido_por_mim=curtido)
 
 
@@ -171,6 +190,15 @@ def create_comment(
     db.add(comment)
     db.commit()
     db.refresh(comment)
+
+    _notificar_autor(
+        db,
+        post,
+        current_user,
+        "comentario",
+        f'{current_user.nome} comentou na sua publicação: "{payload.conteudo[:60]}"',
+    )
+
     return comment
 
 

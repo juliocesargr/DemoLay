@@ -155,11 +155,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                notificacao.tipo == 'confirmar_presenca'
-                                    ? Icons.event_available_outlined
-                                    : Icons.notifications_outlined,
-                              ),
+                              Icon(_iconeNotificacao(notificacao.tipo)),
                               const SizedBox(width: AppSpacing.sm),
                               Expanded(
                                 child: Column(
@@ -230,5 +226,20 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ),
       ),
     );
+  }
+}
+
+IconData _iconeNotificacao(String tipo) {
+  switch (tipo) {
+    case 'confirmar_presenca':
+      return Icons.event_available_outlined;
+    case 'cadastro_pendente':
+      return Icons.how_to_reg_outlined;
+    case 'curtida':
+      return Icons.thumb_up_alt_outlined;
+    case 'comentario':
+      return Icons.comment_outlined;
+    default:
+      return Icons.notifications_outlined;
   }
 }

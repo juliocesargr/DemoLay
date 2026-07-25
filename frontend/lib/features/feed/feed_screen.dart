@@ -10,6 +10,7 @@ import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
 import 'comments_sheet.dart';
 import 'compose_post_sheet.dart';
+import 'fullscreen_image_viewer.dart';
 import 'mention_text_field.dart';
 
 class FeedScreen extends StatefulWidget {
@@ -346,17 +347,20 @@ class _FeedScreenState extends State<FeedScreen> {
             MentionRichText(text: post.conteudo),
             if (post.imagemUrl != null) ...[
               const SizedBox(height: AppSpacing.sm + 4),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8.0),
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: Image.network(
-                    post.imagemUrl!,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      color: Colors.grey[300],
-                      child: const Icon(Icons.image_not_supported, size: 50),
+              GestureDetector(
+                onTap: () => showFullscreenImage(context, post.imagemUrl!),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8.0),
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: Image.network(
+                      post.imagemUrl!,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => Container(
+                        color: Colors.grey[300],
+                        child: const Icon(Icons.image_not_supported, size: 50),
+                      ),
                     ),
                   ),
                 ),
