@@ -73,7 +73,16 @@ class _UsersScreenState extends State<UsersScreen> {
 
   Future<void> _aprovarUsuario(Usuario usuario) async {
     try {
-      await _api.updateUser(AuthSession.instance.token!, usuario.id, status: 'Ativo');
+      // `capitulo_id` precisa ser sempre reenviado no updateUser (ver
+      // comentário no ApiClient): sem isso, aprovar um cadastro pendente
+      // apagava silenciosamente o capítulo que a pessoa escolheu no
+      // cadastro externo.
+      await _api.updateUser(
+        AuthSession.instance.token!,
+        usuario.id,
+        status: 'Ativo',
+        capituloId: usuario.capituloId,
+      );
       await _refresh();
       if (mounted) {
         ScaffoldMessenger.of(context)
