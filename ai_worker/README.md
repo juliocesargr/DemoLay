@@ -1,3 +1,13 @@
+---
+title: Conecta DeMolay AI Worker
+emoji: 🎙️
+colorFrom: blue
+colorTo: green
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # AI Worker — Assistente Inteligente de Atas
 
 Serviço open source que faz a parte de IA do módulo de Atas do Conecta DeMolay:
@@ -59,12 +69,48 @@ sem afetar o resto do app.
 
 ## Onde hospedar de graça (online)
 
-- **Oracle Cloud Always Free** (recomendado): VM ARM Ampere com 4 vCPU + 24 GB
-  RAM, gratuita para sempre. Instale Ollama + este worker, abra a porta 8080 no
-  firewall/Security List e aponte `AI_WORKER_URL` para o IP público. Roda
-  `gemma3:4b` + Whisper `small`/`medium` com folga e fica persistente.
-- **Hugging Face Spaces** (CPU grátis, 16 GB): rode como um Space Docker
-  expondo a porta. Hiberna após inatividade e é mais lento, mas funciona.
+### Hugging Face Spaces (usado neste projeto)
+
+Este diretório já vem pronto para virar um **Space Docker**: `Dockerfile` +
+`entrypoint.sh` sobem o Ollama, baixam o Gemma 3 e o Faster-Whisper **durante
+o build** (para não rebaixar ~4 GB a cada reinício) e o próprio `README.md`
+tem o cabeçalho YAML que o Hugging Face exige para reconhecer o Space.
+
+Passo a passo:
+
+1. Crie uma conta em https://huggingface.co (se ainda não tiver).
+2. **New Space** → escolha um nome (ex. `conecta-demolay-ai-worker`), **SDK:
+   Docker**, hardware **CPU basic** (grátis), visibilidade **Private**
+   (recomendado — o token de acesso já protege o endpoint, mas Private evita
+   tráfego indesejado e listagem pública).
+3. Envie os arquivos deste diretório (`Dockerfile`, `entrypoint.sh`,
+   `main.py`, `requirements.txt`, `README.md`) para o repositório do Space —
+   pela interface web ("Add file" / arrastar e soltar) ou via git:
+   ```bash
+   git clone https://huggingface.co/spaces/SEU_USUARIO/conecta-demolay-ai-worker
+   cp Dockerfile entrypoint.sh main.py requirements.txt README.md conecta-demolay-ai-worker/
+   cd conecta-demolay-ai-worker && git add . && git commit -m "AI worker" && git push
+   ```
+4. Em **Settings → Variables and secrets**, adicione um **secret**
+   `AI_WORKER_TOKEN` com um valor forte (ex.: gerado com `openssl rand -hex 32`)
+   — isso protege o endpoint de qualquer um que descubra a URL do Space.
+5. Aguarde o build (alguns minutos — ele baixa o Ollama, o modelo Gemma 3 e o
+   Faster-Whisper). Acompanhe em **Logs**.
+6. Quando o status ficar "Running", a URL do worker é
+   `https://SEU_USUARIO-conecta-demolay-ai-worker.hf.space` — teste com
+   `curl https://.../health`.
+7. No backend (Render), configure `AI_WORKER_URL` com essa URL e
+   `AI_WORKER_TOKEN` com o mesmo valor do secret do passo 4.
+
+> Spaces gratuitos hibernam após um tempo sem uso e demoram para acordar na
+> primeira requisição seguinte (o container reinicia, mas os modelos já
+> ficaram gravados na imagem no build — não precisa rebaixar).
+
+### Outras opções
+
+- **Oracle Cloud Always Free**: VM ARM Ampere com 4 vCPU + 24 GB RAM,
+  gratuita para sempre e sem hibernação — mais rápida que o Spaces, mas exige
+  criar conta e configurar a VM manualmente.
 - **Seu PC**: para desenvolvimento/demonstração, rode localmente e exponha com
   um túnel (ex.: `cloudflared tunnel --url http://localhost:8080`) se precisar
   que o backend online alcance sua máquina.
