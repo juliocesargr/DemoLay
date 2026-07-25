@@ -205,9 +205,9 @@ class _LancamentosTabState extends State<_LancamentosTab> {
   }
 
   Future<void> _anexarComprovante(LancamentoFinanceiro entry) async {
-    final arquivo = await pickComprovante();
-    if (arquivo == null) return;
     try {
+      final arquivo = await pickComprovante();
+      if (arquivo == null) return;
       await _api.uploadComprovante(
         AuthSession.instance.token!,
         entry.id,
@@ -878,11 +878,11 @@ class _MensalidadesTabState extends State<_MensalidadesTab> {
   }
 
   Future<void> _anexarComprovante(LancamentoFinanceiro entry) async {
-    final arquivo = await pickComprovante();
-    if (arquivo == null) return;
-
-    setState(() => _anexando.add(entry.id));
     try {
+      final arquivo = await pickComprovante();
+      if (arquivo == null) return;
+
+      setState(() => _anexando.add(entry.id));
       await _api.uploadComprovante(
         AuthSession.instance.token!,
         entry.id,

@@ -72,11 +72,11 @@ class _CreateFinanceEntryDialogState extends State<CreateFinanceEntryDialog> {
   }
 
   Future<void> _anexarComprovante() async {
-    final arquivo = await pickComprovante();
-    if (arquivo == null) return;
-
-    setState(() => _anexando = true);
     try {
+      final arquivo = await pickComprovante();
+      if (arquivo == null) return;
+
+      setState(() => _anexando = true);
       final url = await _api.uploadDocument(
         AuthSession.instance.token!,
         arquivo.bytes,
