@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     ai_worker_token: str = ""
     # Modelo da Groq e do Whisper repassados ao worker (ele decide o
     # default se vierem vazios).
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-20b"
     whisper_model: str = "base"
 
     @property

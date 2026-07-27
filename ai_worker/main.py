@@ -29,7 +29,11 @@ from pydantic import BaseModel
 AI_WORKER_TOKEN = os.getenv("AI_WORKER_TOKEN", "")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-DEFAULT_GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+# gpt-oss é o único modelo com suporte a JSON Schema em modo "strict" na
+# Groq — garante que o modelo sempre preencha as 6 chaves esperadas, em vez
+# de arriscar deixar alguma de fora (o que já aconteceu com o modo
+# "json_object" solto, deixando resumo_executivo vazio).
+DEFAULT_GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 DEFAULT_WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base")
 WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cpu")
 WHISPER_COMPUTE = os.getenv("WHISPER_COMPUTE", "int8")
@@ -83,6 +87,13 @@ Transcrição:
 
 CHAVES = ("ata", "resumo_executivo", "decisoes", "pendencias", "tarefas", "proximos_eventos")
 
+JSON_SCHEMA = {
+    "type": "object",
+    "properties": {chave: {"type": "string"} for chave in CHAVES},
+    "required": list(CHAVES),
+    "additionalProperties": False,
+}
+
 
 def _conferir_token(authorization: str | None) -> None:
     if not AI_WORKER_TOKEN:
@@ -121,7 +132,10 @@ async def _gerar_artefatos(transcricao: str, groq_model: str) -> dict:
             {"role": "system", "content": PROMPT_SISTEMA},
             {"role": "user", "content": prompt},
         ],
-        "response_format": {"type": "json_object"},
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "ata_reuniao", "strict": True, "schema": JSON_SCHEMA},
+        },
         "temperature": 0.2,
     }
     headers = {"Authorization": f"Bearer {GROQ_API_KEY}"}

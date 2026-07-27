@@ -79,6 +79,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
+        // Com 5 abas e rótulos longos ("Conecta DeMolay"), mostrar todos os
+        // rótulos ao mesmo tempo espreme demais em telas estreitas — só o
+        // selecionado mostra o texto, os demais ficam só com o ícone.
+        labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
         onDestinationSelected: (int index) {
           setState(() {
             _selectedIndex = index;
@@ -88,7 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(
             icon: Icon(Icons.groups_outlined),
             selectedIcon: Icon(Icons.groups),
-            label: 'Rolê DeMolay',
+            label: 'Conecta DeMolay',
           ),
           NavigationDestination(
             icon: Icon(Icons.shield_outlined),

@@ -417,6 +417,38 @@ class _AgendaTabState extends State<_AgendaTab> {
     final bool isConfirmed = presencaAtual == 'Presente';
     final textTheme = Theme.of(context).textTheme;
 
+    final acoes = <PopupMenuEntry<VoidCallback>>[
+      if (_podeGerenciarFrequencia(event))
+        PopupMenuItem<VoidCallback>(
+          value: () => _abrirFrequencia(event),
+          child: const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.fact_check_outlined),
+            title: Text('Frequência'),
+          ),
+        ),
+      if (_podeGerenciarFrequencia(event))
+        PopupMenuItem<VoidCallback>(
+          value: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => AtaInteligenteScreen(evento: event)),
+          ),
+          child: const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.auto_awesome_outlined),
+            title: Text('Assistente de Ata'),
+          ),
+        ),
+      if (_podeEditarEvento(event))
+        PopupMenuItem<VoidCallback>(
+          value: () => _abrirEdicaoEvento(context, event, refresh),
+          child: const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.edit_outlined),
+            title: Text('Editar evento'),
+          ),
+        ),
+    ];
+
     return Card(
       margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
       child: Column(
@@ -427,45 +459,36 @@ class _AgendaTabState extends State<_AgendaTab> {
               backgroundColor: Theme.of(context).colorScheme.primaryContainer,
               child: Icon(_iconeTipo(event.tipo), color: Theme.of(context).colorScheme.primary),
             ),
-            title: Row(
-              children: [
-                Expanded(
-                  child: Text(event.titulo, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-                ),
-                if (!event.reuniaoAgendada) _StatusReuniaoBadge(statusReuniao: event.statusReuniao),
-              ],
-            ),
-            subtitle: Text(
-              '${tiposEvento[event.tipo] ?? event.tipo} • Responsável: ${event.organizador.nome}',
-              style: textTheme.bodySmall,
-              maxLines: 1,
+            title: Text(
+              event.titulo,
+              style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (_podeGerenciarFrequencia(event))
-                  IconButton(
-                    icon: const Icon(Icons.fact_check_outlined),
-                    tooltip: 'Frequência',
-                    onPressed: () => _abrirFrequencia(event),
-                  ),
-                if (_podeGerenciarFrequencia(event))
-                  IconButton(
-                    icon: const Icon(Icons.auto_awesome_outlined),
-                    tooltip: 'Assistente de Ata',
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => AtaInteligenteScreen(evento: event)),
-                    ),
-                  ),
-                if (_podeEditarEvento(event))
-                  IconButton(
-                    icon: const Icon(Icons.edit_outlined),
-                    tooltip: 'Editar evento',
-                    onPressed: () => _abrirEdicaoEvento(context, event, refresh),
+                Text(
+                  '${tiposEvento[event.tipo] ?? event.tipo} • Responsável: ${event.organizador.nome}',
+                  style: textTheme.bodySmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (!event.reuniaoAgendada)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: _StatusReuniaoBadge(statusReuniao: event.statusReuniao),
                   ),
               ],
             ),
+            trailing: acoes.isEmpty
+                ? null
+                : PopupMenuButton<VoidCallback>(
+                    icon: const Icon(Icons.more_vert),
+                    tooltip: 'Mais opções',
+                    itemBuilder: (context) => acoes,
+                    onSelected: (acao) => acao(),
+                  ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
@@ -501,7 +524,7 @@ class _AgendaTabState extends State<_AgendaTab> {
                         style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold, color: Colors.grey),
                       ),
                     FilledButton.icon(
-                      onPressed: () => _toggleAttendance(event),
+                      onPressed: event.reuniaoFinalizada ? null : () => _toggleAttendance(event),
                       style: FilledButton.styleFrom(
                         backgroundColor:
                             isConfirmed ? context.statusColors.success : Theme.of(context).colorScheme.primary,
