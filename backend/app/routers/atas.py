@@ -328,6 +328,7 @@ def _pdf_safe(texto: str | None) -> str:
 @router.get("/atas/{ata_id}/pdf")
 def exportar_pdf(
     ata_id: UUID,
+    baixar: bool = False,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user_from_header_or_query),
 ):
@@ -440,8 +441,9 @@ def exportar_pdf(
         pdf.ln(4)
 
     pdf_bytes = bytes(pdf.output())
+    disposicao = "attachment" if baixar else "inline"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="ata-{ata.id}.pdf"'},
+        headers={"Content-Disposition": f'{disposicao}; filename="ata-{ata.id}.pdf"'},
     )

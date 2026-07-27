@@ -991,8 +991,15 @@ class ApiClient {
   }
 
   /// URL do PDF da ata (aberto direto no navegador, token via query param).
+  /// Exibida inline — útil para compartilhar o link.
   String ataPdfUrl(String token, String ataId) {
     return '$baseUrl/atas/$ataId/pdf?access_token=$token';
+  }
+
+  /// Mesmo PDF, mas com `Content-Disposition: attachment` — o navegador
+  /// baixa o arquivo em vez de só exibi-lo.
+  String ataPdfDownloadUrl(String token, String ataId) {
+    return '$baseUrl/atas/$ataId/pdf?access_token=$token&baixar=true';
   }
 
   Map<String, dynamic> _decodeObject(http.Response response) {

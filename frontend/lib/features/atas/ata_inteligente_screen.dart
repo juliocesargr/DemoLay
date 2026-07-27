@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:record/record.dart';
@@ -307,46 +308,65 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
     }
   }
 
-  Future<void> _exportarPdf() async {
-    final ata = _ata;
-    if (ata == null) return;
-
+  /// Confere se a frequência de todos os membros já foi registrada (exigido
+  /// pelo backend para exportar a ata). Se faltar alguém, mostra um aviso
+  /// com atalho para a tela de Frequência e devolve `false`.
+  Future<bool> _frequenciaCompleta() async {
     List<PresencaEntry> frequencia;
     try {
       frequencia = await _api.getAttendance(AuthSession.instance.token!, _evento.id);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro ao verificar frequência: $e')));
-      return;
+      return false;
     }
     final semRegistro = frequencia.where((p) => p.status == null).map((p) => p.usuario.nome).toList();
-    if (semRegistro.isNotEmpty) {
-      if (!mounted) return;
-      final abrirFrequencia = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Frequência incompleta'),
-          content: Text(
-            'Antes de exportar a ata, registre a frequência (presença, falta ou falta justificada) de todos os membros. '
-            'Faltando: ${semRegistro.join(', ')}.',
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Fechar')),
-            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Abrir frequência')),
-          ],
-        ),
-      );
-      if (abrirFrequencia == true && mounted) {
-        await Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => AttendanceScreen(evento: _evento)),
-        );
-      }
-      return;
-    }
+    if (semRegistro.isEmpty) return true;
 
-    final url = _api.ataPdfUrl(AuthSession.instance.token!, ata.id);
+    if (!mounted) return false;
+    final abrirFrequencia = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Frequência incompleta'),
+        content: Text(
+          'Antes de exportar a ata, registre a frequência (presença, falta ou falta justificada) de todos os membros. '
+          'Faltando: ${semRegistro.join(', ')}.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Fechar')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Abrir frequência')),
+        ],
+      ),
+    );
+    if (abrirFrequencia == true && mounted) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => AttendanceScreen(evento: _evento)),
+      );
+    }
+    return false;
+  }
+
+  Future<void> _baixarPdf() async {
+    final ata = _ata;
+    if (ata == null) return;
+    if (!await _frequenciaCompleta()) return;
+
+    final url = _api.ataPdfDownloadUrl(AuthSession.instance.token!, ata.id);
     final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível abrir o PDF')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível baixar o PDF')));
+    }
+  }
+
+  Future<void> _compartilharPdf() async {
+    final ata = _ata;
+    if (ata == null) return;
+    if (!await _frequenciaCompleta()) return;
+
+    final url = _api.ataPdfUrl(AuthSession.instance.token!, ata.id);
+    await Clipboard.setData(ClipboardData(text: url));
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Link do PDF copiado! Cole para compartilhar.')));
     }
   }
 
@@ -686,10 +706,37 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
                 icon: const Icon(Icons.check),
                 label: const Text('Aprovar'),
               ),
-            OutlinedButton.icon(
-              onPressed: _exportarPdf,
-              icon: const Icon(Icons.picture_as_pdf_outlined),
-              label: const Text('Exportar PDF'),
+            PopupMenuButton<String>(
+              tooltip: 'Exportar PDF',
+              onSelected: (acao) {
+                if (acao == 'baixar') _baixarPdf();
+                if (acao == 'compartilhar') _compartilharPdf();
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: 'baixar',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.download_outlined),
+                    title: Text('Baixar PDF'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'compartilhar',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.share_outlined),
+                    title: Text('Compartilhar'),
+                  ),
+                ),
+              ],
+              child: IgnorePointer(
+                child: OutlinedButton.icon(
+                  onPressed: () {},
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('Exportar PDF'),
+                ),
+              ),
             ),
             OutlinedButton.icon(
               onPressed: _evento.reuniaoFinalizada ? null : _regravar,
