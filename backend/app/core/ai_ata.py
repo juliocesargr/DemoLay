@@ -1,11 +1,11 @@
 """Cliente do Assistente Inteligente de Atas.
 
-Faster-Whisper (transcrição) e Ollama/Gemma 3 (geração dos artefatos)
-precisam de bastante CPU/RAM e por isso rodam num serviço à parte — o
-"AI worker" (ver a pasta `ai_worker/` na raiz do backend). Este módulo só
-faz a chamada HTTP para esse worker; assim o backend continua leve e o
-worker pode rodar onde houver recurso (Oracle Cloud Always Free, Hugging
-Face Spaces, um PC local, etc.), bastando apontar `AI_WORKER_URL`.
+Faster-Whisper (transcrição) e a API da Groq (geração dos artefatos) rodam
+num serviço à parte — o "AI worker" (ver a pasta `ai_worker/` na raiz do
+projeto). Este módulo só faz a chamada HTTP para esse worker; assim o
+backend continua leve e o worker pode rodar onde houver recurso (um
+segundo Web Service no Render, Oracle Cloud Always Free, um PC local,
+etc.), bastando apontar `AI_WORKER_URL`.
 """
 import httpx
 from fastapi import HTTPException, status
@@ -44,7 +44,7 @@ async def processar_audio(audio_url: str) -> dict:
 
     payload = {
         "audio_url": audio_url,
-        "ollama_model": settings.ollama_model,
+        "groq_model": settings.groq_model,
         "whisper_model": settings.whisper_model,
     }
 

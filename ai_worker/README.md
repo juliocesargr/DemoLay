@@ -1,48 +1,37 @@
----
-title: Conecta DeMolay AI Worker
-emoji: 🎙️
-colorFrom: blue
-colorTo: green
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 # AI Worker — Assistente Inteligente de Atas
 
 Serviço open source que faz a parte de IA do módulo de Atas do Conecta DeMolay:
-transcreve o áudio da reunião com **Faster-Whisper** e gera os artefatos da ata
-(ata, resumo executivo, decisões, pendências, tarefas, próximos eventos) com o
-**Ollama** rodando **Gemma 3**.
+transcreve o áudio da reunião com **Faster-Whisper** (local, neste worker) e
+gera os artefatos da ata (ata, resumo executivo, decisões, pendências,
+tarefas, próximos eventos) com a **API da Groq** (camada gratuita de LLM na
+nuvem — sem precisar de GPU/RAM própria para o modelo de texto).
 
 O backend do Conecta DeMolay chama o endpoint `POST /process` deste serviço.
-Ele **não** roda no plano gratuito do Render (precisa de vários GB de RAM), por
-isso é um serviço separado. Aponte o backend para ele com a variável
-`AI_WORKER_URL`.
+Como não carrega mais um modelo de linguagem local (Ollama), ele é leve o
+bastante para rodar até no plano gratuito do Render — veja "Onde hospedar"
+abaixo. Aponte o backend para ele com a variável `AI_WORKER_URL`.
 
 ## O que ele expõe
 
 - `GET /health` — status.
-- `POST /process` — corpo `{"audio_url": "...", "ollama_model": "gemma3:4b", "whisper_model": "small"}`.
+- `POST /process` — corpo `{"audio_url": "...", "groq_model": "llama-3.3-70b-versatile", "whisper_model": "base"}`.
   Retorna `{transcricao, ata, resumo_executivo, decisoes, pendencias, tarefas, proximos_eventos}`.
   Se `AI_WORKER_TOKEN` estiver definido, exige o header `Authorization: Bearer <token>`.
 
 ## Pré-requisitos
 
-1. **Ollama** instalado e rodando: https://ollama.com/download
-2. Baixar o modelo:
-   ```bash
-   ollama pull gemma3:4b
-   ```
-3. Python 3.10+ e as dependências:
+1. Uma chave da API da Groq (grátis, sem cartão de crédito):
+   https://console.groq.com/keys
+2. Python 3.10+ e as dependências:
    ```bash
    pip install -r requirements.txt
    ```
-   > No primeiro uso, o Faster-Whisper baixa o modelo de transcrição (`small` ≈ 500 MB) automaticamente.
+   > No primeiro uso, o Faster-Whisper baixa o modelo de transcrição (`base` ≈ 145 MB) automaticamente.
 
-## Rodar
+## Rodar localmente
 
 ```bash
+export GROQ_API_KEY="sua-chave-da-groq"
 # opcional: proteger o serviço com um token
 export AI_WORKER_TOKEN="um-segredo-forte"
 uvicorn main:app --host 0.0.0.0 --port 8080
@@ -59,65 +48,56 @@ No backend (Render, ou local), defina as variáveis de ambiente:
 
 | Variável | Valor |
 |---|---|
-| `AI_WORKER_URL` | `http://SEU_HOST:8080` |
+| `AI_WORKER_URL` | URL pública deste worker |
 | `AI_WORKER_TOKEN` | o mesmo `AI_WORKER_TOKEN` do worker (se usou) |
-| `OLLAMA_MODEL` | `gemma3:4b` (opcional) |
-| `WHISPER_MODEL` | `small` (opcional) |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` (opcional) |
+| `WHISPER_MODEL` | `base` (opcional) |
 
 Sem `AI_WORKER_URL`, o módulo de Atas por IA fica desabilitado (retorna 503),
 sem afetar o resto do app.
 
 ## Onde hospedar de graça (online)
 
-### Hugging Face Spaces (usado neste projeto)
+### Render — segundo Web Service (usado neste projeto)
 
-Este diretório já vem pronto para virar um **Space Docker**: `Dockerfile` +
-`entrypoint.sh` sobem o Ollama, baixam o Gemma 3 e o Faster-Whisper **durante
-o build** (para não rebaixar ~4 GB a cada reinício) e o próprio `README.md`
-tem o cabeçalho YAML que o Hugging Face exige para reconhecer o Space.
+O mesmo Render que já hospeda o backend principal (`conecta-demolay-api`)
+serve para este worker também, como um **segundo** Web Service gratuito no
+mesmo repositório:
 
-Passo a passo:
+1. No dashboard do Render: **New → Web Service** → selecione o mesmo
+   repositório Git.
+2. **Root Directory**: `ai_worker`.
+3. **Runtime**: Python 3.
+4. **Build Command**: `pip install -r requirements.txt`.
+5. **Start Command**: `uvicorn main:app --host 0.0.0.0 --port $PORT`.
+6. **Plan**: Free.
+7. Em **Environment**, adicione:
+   - `GROQ_API_KEY` — sua chave da Groq (passo 1 acima).
+   - `AI_WORKER_TOKEN` — um valor forte à sua escolha (ex.: gerado com
+     `openssl rand -hex 32`) para proteger o endpoint.
+8. Deploy. Guarde a URL pública gerada, ex.:
+   `https://conecta-demolay-ai-worker.onrender.com`.
+9. No serviço do **backend** (`conecta-demolay-api`), em Environment,
+   configure `AI_WORKER_URL` com essa URL e `AI_WORKER_TOKEN` com o mesmo
+   valor do passo 7.
 
-1. Crie uma conta em https://huggingface.co (se ainda não tiver).
-2. **New Space** → escolha um nome (ex. `conecta-demolay-ai-worker`), **SDK:
-   Docker**, hardware **CPU basic** (grátis), visibilidade **Private**
-   (recomendado — o token de acesso já protege o endpoint, mas Private evita
-   tráfego indesejado e listagem pública).
-3. Envie os arquivos deste diretório (`Dockerfile`, `entrypoint.sh`,
-   `main.py`, `requirements.txt`, `README.md`) para o repositório do Space —
-   pela interface web ("Add file" / arrastar e soltar) ou via git:
-   ```bash
-   git clone https://huggingface.co/spaces/SEU_USUARIO/conecta-demolay-ai-worker
-   cp Dockerfile entrypoint.sh main.py requirements.txt README.md conecta-demolay-ai-worker/
-   cd conecta-demolay-ai-worker && git add . && git commit -m "AI worker" && git push
-   ```
-4. Em **Settings → Variables and secrets**, adicione um **secret**
-   `AI_WORKER_TOKEN` com um valor forte (ex.: gerado com `openssl rand -hex 32`)
-   — isso protege o endpoint de qualquer um que descubra a URL do Space.
-5. Aguarde o build (alguns minutos — ele baixa o Ollama, o modelo Gemma 3 e o
-   Faster-Whisper). Acompanhe em **Logs**.
-6. Quando o status ficar "Running", a URL do worker é
-   `https://SEU_USUARIO-conecta-demolay-ai-worker.hf.space` — teste com
-   `curl https://.../health`.
-7. No backend (Render), configure `AI_WORKER_URL` com essa URL e
-   `AI_WORKER_TOKEN` com o mesmo valor do secret do passo 4.
-
-> Spaces gratuitos hibernam após um tempo sem uso e demoram para acordar na
-> primeira requisição seguinte (o container reinicia, mas os modelos já
-> ficaram gravados na imagem no build — não precisa rebaixar).
+> Assim como o backend, o plano free do Render "dorme" após ~15 min sem
+> tráfego e demora uns 30-50s para acordar na primeira requisição seguinte —
+> normal, e sem custo enquanto dormindo.
 
 ### Outras opções
 
 - **Oracle Cloud Always Free**: VM ARM Ampere com 4 vCPU + 24 GB RAM,
-  gratuita para sempre e sem hibernação — mais rápida que o Spaces, mas exige
-  criar conta e configurar a VM manualmente.
+  gratuita para sempre e sem hibernação — mais rápida, mas exige criar conta
+  e configurar a VM manualmente.
 - **Seu PC**: para desenvolvimento/demonstração, rode localmente e exponha com
   um túnel (ex.: `cloudflared tunnel --url http://localhost:8080`) se precisar
   que o backend online alcance sua máquina.
 
 ## Desempenho
 
-- CPU: Whisper `small` transcreve ~1 min de áudio em ~10–30 s; o Gemma 3 `4b`
-  leva de alguns segundos a alguns minutos por ata, dependendo da máquina.
-- GPU: defina `WHISPER_DEVICE=cuda` e `WHISPER_COMPUTE=float16` para acelerar
-  bastante a transcrição.
+- Whisper `base` transcreve ~1 min de áudio em poucos segundos em CPU; a
+  geração da ata pela Groq costuma levar poucos segundos (é bem mais rápida
+  que um LLM local).
+- GPU (se disponível): defina `WHISPER_DEVICE=cuda` e
+  `WHISPER_COMPUTE=float16` para acelerar a transcrição.

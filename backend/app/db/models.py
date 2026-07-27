@@ -181,7 +181,7 @@ class Notificacao(Base):
 class AtaReuniao(Base):
     """Assistente Inteligente de Atas: guarda o áudio de uma reunião
     (evento), a transcrição gerada pelo Faster-Whisper e os artefatos
-    gerados pelo Ollama/Gemma 3. Fica vinculada 1-para-1 a um evento."""
+    gerados pela API da Groq. Fica vinculada 1-para-1 a um evento."""
 
     __tablename__ = "atas_reuniao"
 

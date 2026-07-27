@@ -37,7 +37,30 @@ services:
         sync: false
       - key: AI_WORKER_TOKEN
         sync: false
-      - key: OLLAMA_MODEL
+      - key: GROQ_MODEL
+        sync: false
+      - key: WHISPER_MODEL
+        sync: false
+
+  # AI Worker do Assistente Inteligente de Atas: transcreve o áudio
+  # (Faster-Whisper) e gera a ata via API da Groq. Serviço separado do
+  # backend principal porque precisa carregar o modelo de transcrição —
+  # veja ai_worker/README.md para o passo a passo completo.
+  - type: web
+    name: conecta-demolay-ai-worker
+    runtime: python
+    plan: free
+    rootDir: ai_worker
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.2
+      - key: GROQ_API_KEY
+        sync: false
+      - key: AI_WORKER_TOKEN
+        sync: false
+      - key: GROQ_MODEL
         sync: false
       - key: WHISPER_MODEL
         sync: false

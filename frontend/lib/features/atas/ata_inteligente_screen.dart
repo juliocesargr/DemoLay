@@ -15,8 +15,8 @@ import '../../core/theme/spacing.dart';
 import '../../core/widgets/content_width.dart';
 
 /// Assistente Inteligente de Atas de um evento/reunião: grava o áudio,
-/// envia para transcrição (Faster-Whisper) + geração dos artefatos
-/// (Ollama/Gemma 3) no servidor, e permite revisar, aprovar e exportar.
+/// envia para transcrição (Faster-Whisper) + geração dos artefatos (API da
+/// Groq) no servidor, e permite revisar, aprovar e exportar.
 class AtaInteligenteScreen extends StatefulWidget {
   final Evento evento;
 

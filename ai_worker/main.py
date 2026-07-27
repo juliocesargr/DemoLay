@@ -2,19 +2,20 @@
 
 Serviço à parte (open source, gratuito) que faz o trabalho pesado de IA
 para o backend: recebe a URL de um áudio, transcreve com Faster-Whisper e
-gera os artefatos da ata com o Ollama (Gemma 3). O backend do Conecta
-DeMolay chama o endpoint POST /process deste serviço.
+gera os artefatos da ata com a API da Groq (camada gratuita, sem precisar
+de GPU/RAM própria para o modelo de texto). O backend do Conecta DeMolay
+chama o endpoint POST /process deste serviço.
 
-Roda em qualquer máquina com CPU/RAM suficientes (ex.: Oracle Cloud Always
-Free, um PC, etc.) com o Ollama instalado ao lado. Veja o README.md.
+Sem o Ollama para carregar, este worker fica leve o bastante para rodar
+até no plano gratuito do Render — veja o README.md para o passo a passo.
 
-Variáveis de ambiente (todas opcionais):
+Variáveis de ambiente:
   AI_WORKER_TOKEN   - se definido, exige "Authorization: Bearer <token>"
-  OLLAMA_URL        - default http://localhost:11434
-  OLLAMA_MODEL      - default gemma3:4b (pode vir no corpo da requisição)
-  WHISPER_MODEL     - default small   (pode vir no corpo da requisição)
-  WHISPER_DEVICE    - default cpu      (use "cuda" se tiver GPU)
-  WHISPER_COMPUTE   - default int8     (use "float16" em GPU)
+  GROQ_API_KEY       - obrigatória (https://console.groq.com/keys)
+  GROQ_MODEL         - default llama-3.3-70b-versatile (pode vir no corpo da requisição)
+  WHISPER_MODEL      - default base   (pode vir no corpo da requisição)
+  WHISPER_DEVICE     - default cpu      (use "cuda" se tiver GPU)
+  WHISPER_COMPUTE    - default int8     (use "float16" em GPU)
 """
 import json
 import os
@@ -26,9 +27,10 @@ from faster_whisper import WhisperModel
 from pydantic import BaseModel
 
 AI_WORKER_TOKEN = os.getenv("AI_WORKER_TOKEN", "")
-OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
-DEFAULT_OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma3:4b")
-DEFAULT_WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+DEFAULT_GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+DEFAULT_WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base")
 WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cpu")
 WHISPER_COMPUTE = os.getenv("WHISPER_COMPUTE", "int8")
 
@@ -52,7 +54,7 @@ def _get_whisper(model_size: str) -> WhisperModel:
 
 class ProcessIn(BaseModel):
     audio_url: str
-    ollama_model: str | None = None
+    groq_model: str | None = None
     whisper_model: str | None = None
 
 
@@ -108,24 +110,27 @@ def _transcrever(caminho: str, model_size: str) -> str:
     return " ".join(seg.text.strip() for seg in segments).strip()
 
 
-async def _gerar_artefatos(transcricao: str, ollama_model: str) -> dict:
+async def _gerar_artefatos(transcricao: str, groq_model: str) -> dict:
+    if not GROQ_API_KEY:
+        raise HTTPException(status_code=500, detail="GROQ_API_KEY não configurada no worker")
+
     prompt = PROMPT_USUARIO.format(transcricao=transcricao[:MAX_TRANSCRICAO_CHARS])
     body = {
-        "model": ollama_model,
+        "model": groq_model,
         "messages": [
             {"role": "system", "content": PROMPT_SISTEMA},
             {"role": "user", "content": prompt},
         ],
-        "stream": False,
-        "format": "json",
-        "options": {"temperature": 0.2},
+        "response_format": {"type": "json_object"},
+        "temperature": 0.2,
     }
-    async with httpx.AsyncClient(timeout=60 * 25) as client:
-        resp = await client.post(f"{OLLAMA_URL}/api/chat", json=body)
+    headers = {"Authorization": f"Bearer {GROQ_API_KEY}"}
+    async with httpx.AsyncClient(timeout=60 * 5) as client:
+        resp = await client.post(GROQ_URL, json=body, headers=headers)
     if resp.status_code != 200:
-        raise HTTPException(status_code=502, detail=f"Ollama retornou erro: {resp.text[:500]}")
+        raise HTTPException(status_code=502, detail=f"Groq retornou erro: {resp.text[:500]}")
 
-    conteudo = resp.json().get("message", {}).get("content", "{}")
+    conteudo = resp.json()["choices"][0]["message"]["content"]
     try:
         dados = json.loads(conteudo)
     except json.JSONDecodeError:
@@ -136,7 +141,7 @@ async def _gerar_artefatos(transcricao: str, ollama_model: str) -> dict:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "ollama_url": OLLAMA_URL, "default_model": DEFAULT_OLLAMA_MODEL}
+    return {"ok": True, "groq_configured": bool(GROQ_API_KEY), "default_model": DEFAULT_GROQ_MODEL}
 
 
 @app.post("/process")
@@ -155,5 +160,5 @@ async def process(payload: ProcessIn, authorization: str | None = Header(default
     if not transcricao:
         raise HTTPException(status_code=422, detail="A transcrição ficou vazia (áudio sem fala reconhecível)")
 
-    artefatos = await _gerar_artefatos(transcricao, payload.ollama_model or DEFAULT_OLLAMA_MODEL)
+    artefatos = await _gerar_artefatos(transcricao, payload.groq_model or DEFAULT_GROQ_MODEL)
     return {"transcricao": transcricao, **artefatos}
