@@ -13,6 +13,7 @@ import '../../core/session/auth_session.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/spacing.dart';
 import '../../core/widgets/content_width.dart';
+import '../events/attendance_screen.dart';
 
 /// Assistente Inteligente de Atas de um evento/reunião: grava o áudio,
 /// envia para transcrição (Faster-Whisper) + geração dos artefatos (API da
@@ -309,6 +310,39 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
   Future<void> _exportarPdf() async {
     final ata = _ata;
     if (ata == null) return;
+
+    List<PresencaEntry> frequencia;
+    try {
+      frequencia = await _api.getAttendance(AuthSession.instance.token!, _evento.id);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro ao verificar frequência: $e')));
+      return;
+    }
+    final semRegistro = frequencia.where((p) => p.status == null).map((p) => p.usuario.nome).toList();
+    if (semRegistro.isNotEmpty) {
+      if (!mounted) return;
+      final abrirFrequencia = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Frequência incompleta'),
+          content: Text(
+            'Antes de exportar a ata, registre a frequência (presença, falta ou falta justificada) de todos os membros. '
+            'Faltando: ${semRegistro.join(', ')}.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Fechar')),
+            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Abrir frequência')),
+          ],
+        ),
+      );
+      if (abrirFrequencia == true && mounted) {
+        await Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => AttendanceScreen(evento: _evento)),
+        );
+      }
+      return;
+    }
+
     final url = _api.ataPdfUrl(AuthSession.instance.token!, ata.id);
     final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     if (!ok && mounted) {

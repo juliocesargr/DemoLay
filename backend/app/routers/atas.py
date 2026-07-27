@@ -285,7 +285,10 @@ def exportar_pdf(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user_from_header_or_query),
 ):
-    """Exporta a ata completa (todos os artefatos) em PDF."""
+    """Exporta a ata completa (todos os artefatos) em PDF. Exige que a
+    frequência de todos os membros do capítulo já tenha sido registrada
+    (presença, falta ou falta justificada) — sem isso, a ata ficaria sem
+    o registro de quem participou da reunião."""
     ata = db.get(AtaReuniao, ata_id)
     if ata is None or ata.evento is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ata não encontrada")
@@ -293,6 +296,23 @@ def exportar_pdf(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão")
 
     evento = ata.evento
+    membros = (
+        db.query(Usuario)
+        .filter(Usuario.capitulo_id == evento.capitulo_id)
+        .order_by(Usuario.nome)
+        .all()
+    )
+    presencas = {p.usuario_id: p.status for p in evento.presencas}
+    pendentes = [m.nome for m in membros if presencas.get(m.id) is None]
+    if pendentes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Registre a frequência de todos os membros antes de exportar a ata. "
+                f"Faltando: {', '.join(pendentes)}"
+            ),
+        )
+
     pdf = FPDF()
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 16)
@@ -332,6 +352,31 @@ def exportar_pdf(
         pdf.set_x(pdf.l_margin)
         pdf.multi_cell(pdf.epw, 6, _pdf_safe(conteudo))
         pdf.ln(3)
+
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.set_x(pdf.l_margin)
+    pdf.cell(pdf.epw, 12, "Frequência da Reunião", align="C")
+    pdf.ln(16)
+
+    grupos = [
+        ("Presentes", [m.nome for m in membros if presencas.get(m.id) == "Presente"]),
+        ("Faltas Justificadas", [m.nome for m in membros if presencas.get(m.id) == "Falta Justificada"]),
+        ("Faltas Não Justificadas", [m.nome for m in membros if presencas.get(m.id) == "Falta Não Justificada"]),
+    ]
+    for titulo, nomes in grupos:
+        pdf.set_font("Helvetica", "B", 13)
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(pdf.epw, 8, _pdf_safe(f"{titulo} ({len(nomes)})"))
+        pdf.set_font("Helvetica", "", 11)
+        if nomes:
+            for nome in nomes:
+                pdf.set_x(pdf.l_margin)
+                pdf.multi_cell(pdf.epw, 6, _pdf_safe(f"- {nome}"))
+        else:
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(pdf.epw, 6, "Nenhum")
+        pdf.ln(4)
 
     pdf_bytes = bytes(pdf.output())
     return Response(
