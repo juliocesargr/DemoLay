@@ -92,7 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(
             icon: Icon(Icons.groups_outlined),
             selectedIcon: Icon(Icons.groups),
-            label: 'Conecta DeMolay',
+            label: 'Conecta',
           ),
           NavigationDestination(
             icon: Icon(Icons.shield_outlined),

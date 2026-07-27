@@ -320,6 +320,7 @@ def exportar_pdf(
         ("Pendências", ata.pendencias),
         ("Tarefas e Responsáveis", ata.tarefas),
         ("Próximos Eventos", ata.proximos_eventos),
+        ("Transcrição Completa", ata.transcricao),
     ]
     for titulo, conteudo in secoes:
         if not conteudo:

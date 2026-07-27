@@ -70,14 +70,14 @@ PROMPT_SISTEMA = (
 
 PROMPT_USUARIO = """A seguir está a transcrição de uma reunião. Gere um objeto JSON com EXATAMENTE estas chaves (todas com valor em texto, usando listas com "- " quando fizer sentido):
 
-- "ata": a ata formal e completa da reunião, em parágrafos, cobrindo o que foi discutido.
-- "resumo_executivo": um resumo curto (3 a 6 linhas) dos pontos principais.
-- "decisoes": as decisões tomadas, uma por linha começando com "- ".
-- "pendencias": assuntos que ficaram em aberto/pendentes, uma por linha com "- ".
-- "tarefas": as tarefas atribuídas com o responsável e prazo quando houver, no formato "- [Responsável] Tarefa (prazo)".
-- "proximos_eventos": eventos, reuniões ou datas mencionadas para o futuro, uma por linha com "- ".
+- "ata": a ata da reunião, em parágrafos, cobrindo o que foi dito na transcrição. "ata" e "resumo_executivo" NUNCA podem ficar vazios: mesmo que a transcrição seja curta, informal ou pareça só um teste de gravação (sem pauta ou decisões formais), descreva objetivamente o que foi falado nela.
+- "resumo_executivo": um resumo curto (1 a 6 linhas) do conteúdo da transcrição. Se não houver pontos de reunião formais, resuma o que foi efetivamente dito (ex.: "Gravação de teste, sem pauta discutida; o áudio contém apenas [...]").
+- "decisoes": as decisões tomadas, uma por linha começando com "- ". Deixe como string vazia "" se realmente não houve nenhuma decisão.
+- "pendencias": assuntos que ficaram em aberto/pendentes, uma por linha com "- ". Deixe vazia "" se não houver.
+- "tarefas": as tarefas atribuídas com o responsável e prazo quando houver, no formato "- [Responsável] Tarefa (prazo)". Deixe vazia "" se não houver.
+- "proximos_eventos": eventos, reuniões ou datas mencionadas para o futuro, uma por linha com "- ". Deixe vazia "" se não houver.
 
-Se alguma seção não tiver conteúdo na transcrição, use uma string vazia "". Não invente informações que não estejam na transcrição.
+Não invente informações que não estejam na transcrição — mas "ata" e "resumo_executivo" sempre devem refletir, com suas próprias palavras, o que de fato consta nela, por mais simples que seja.
 
 Transcrição:
 \"\"\"
