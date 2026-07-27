@@ -5,6 +5,7 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Response, UploadFile, status
 from fpdf import FPDF
+from PIL import Image
 from sqlalchemy.orm import Session
 
 from app.api_deps import (
@@ -299,6 +300,22 @@ def _baixar_logo(url: str) -> bytes | None:
     return None
 
 
+_LOGO_MAX_MM = 22.0
+
+
+def _dimensionar_logo(logo_bytes: bytes) -> tuple[float, float]:
+    """Calcula largura/altura (em mm) para a logo caber num quadrado de até
+    22mm sem distorcer a proporção original da imagem."""
+    try:
+        with Image.open(io.BytesIO(logo_bytes)) as img:
+            largura, altura = img.size
+        if largura >= altura:
+            return _LOGO_MAX_MM, _LOGO_MAX_MM * altura / largura
+        return _LOGO_MAX_MM * largura / altura, _LOGO_MAX_MM
+    except Exception:
+        return _LOGO_MAX_MM, _LOGO_MAX_MM
+
+
 def _pdf_safe(texto: str | None) -> str:
     """As fontes internas do FPDF só suportam latin-1. Os textos gerados
     pela IA podem ter caracteres fora disso (aspas curvas, emojis) — troca
@@ -346,16 +363,19 @@ def exportar_pdf(
     pdf.add_page()
 
     logo_bytes = _baixar_logo(evento.capitulo.logo_url) if evento.capitulo and evento.capitulo.logo_url else None
+    y_titulo = 10.0
     if logo_bytes:
         try:
-            pdf.image(io.BytesIO(logo_bytes), x=pdf.l_margin, y=8, h=18)
+            logo_w, logo_h = _dimensionar_logo(logo_bytes)
+            pdf.image(io.BytesIO(logo_bytes), x=(pdf.w - logo_w) / 2, y=10, w=logo_w, h=logo_h)
+            y_titulo = 10 + logo_h + 4
         except Exception:
             pass
 
     pdf.set_font("Helvetica", "B", 16)
-    pdf.set_xy(pdf.l_margin, 8)
+    pdf.set_xy(pdf.l_margin, y_titulo)
     pdf.cell(pdf.epw, 12, "Ata de Reunião - Conecta DeMolay", align="C")
-    pdf.ln(22)
+    pdf.set_y(y_titulo + 16)
 
     pdf.set_font("Helvetica", "", 11)
     cabecalho = [

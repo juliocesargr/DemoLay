@@ -459,6 +459,10 @@ class ServicoOut(BaseModel):
     contato: str
     ativo: bool
     criado_em: datetime
+    # Calculados na resposta (não persistidos no modelo), para dar contexto
+    # de qual capítulo o Demolay pertence sem uma chamada extra no cliente.
+    capitulo_nome: str | None = None
+    capitulo_logo_url: str | None = None
 
 
 class ServicoIn(BaseModel):

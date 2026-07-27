@@ -114,8 +114,13 @@ class _BuscarTabState extends State<_BuscarTab> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Oferecido por: ${servico.usuario.nome}'),
+            if (servico.capituloNome != null)
+              Text('Capítulo: ${servico.capituloNome}', style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: AppSpacing.sm),
+            Text(servico.descricao),
             const SizedBox(height: AppSpacing.sm),
             Text('Contato: ${servico.contato}', style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text('E-mail: ${servico.usuario.email}', style: const TextStyle(fontWeight: FontWeight.bold)),
           ],
         ),
         actions: [
@@ -221,13 +226,29 @@ class _BuscarTabState extends State<_BuscarTab> {
                       return Card(
                         margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
                         child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                            backgroundImage:
-                                servico.usuario.fotoUrl != null ? NetworkImage(servico.usuario.fotoUrl!) : null,
-                            child: servico.usuario.fotoUrl == null
-                                ? Icon(Icons.person, color: Theme.of(context).colorScheme.primary)
-                                : null,
+                          leading: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              CircleAvatar(
+                                backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                                backgroundImage: servico.usuario.fotoUrl != null
+                                    ? NetworkImage(servico.usuario.fotoUrl!)
+                                    : null,
+                                child: servico.usuario.fotoUrl == null
+                                    ? Icon(Icons.person, color: Theme.of(context).colorScheme.primary)
+                                    : null,
+                              ),
+                              if (servico.capituloLogoUrl != null)
+                                Positioned(
+                                  right: -4,
+                                  bottom: -4,
+                                  child: CircleAvatar(
+                                    radius: 9,
+                                    backgroundColor: Theme.of(context).colorScheme.surface,
+                                    backgroundImage: NetworkImage(servico.capituloLogoUrl!),
+                                  ),
+                                ),
+                            ],
                           ),
                           title: Text(servico.titulo, style: const TextStyle(fontWeight: FontWeight.bold)),
                           subtitle: Column(

@@ -690,6 +690,8 @@ class ServicoProfissional {
   final String contato;
   final bool ativo;
   final DateTime criadoEm;
+  final String? capituloNome;
+  final String? capituloLogoUrl;
 
   ServicoProfissional({
     required this.id,
@@ -701,6 +703,8 @@ class ServicoProfissional {
     required this.contato,
     required this.ativo,
     required this.criadoEm,
+    this.capituloNome,
+    this.capituloLogoUrl,
   });
 
   factory ServicoProfissional.fromJson(Map<String, dynamic> json) {
@@ -714,6 +718,8 @@ class ServicoProfissional {
       contato: json['contato'] as String,
       ativo: json['ativo'] as bool,
       criadoEm: DateTime.parse(json['criado_em'] as String),
+      capituloNome: json['capitulo_nome'] as String?,
+      capituloLogoUrl: json['capitulo_logo_url'] as String?,
     );
   }
 }

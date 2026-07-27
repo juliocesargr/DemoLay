@@ -15,6 +15,16 @@ def _pode_editar_servico(current_user: Usuario, servico: ServicoProfissional) ->
     return current_user.perfil_acesso == "admin" or current_user.id == servico.usuario_id
 
 
+def _enriquecer(servico: ServicoProfissional) -> ServicoProfissional:
+    """Anexa nome/logo do capítulo do Demolay que oferece o serviço (fora
+    do modelo, calculado na hora de montar a resposta) — dá contexto de
+    rede sem precisar de uma chamada extra no cliente."""
+    capitulo = servico.usuario.capitulo if servico.usuario else None
+    servico.capitulo_nome = capitulo.nome if capitulo else None
+    servico.capitulo_logo_url = capitulo.logo_url if capitulo else None
+    return servico
+
+
 @router.get("/categorias", response_model=list[str])
 def list_categorias():
     return list(CATEGORIAS_SERVICO)
@@ -38,7 +48,8 @@ def list_services(
         query = query.filter(
             (ServicoProfissional.titulo.ilike(termo)) | (ServicoProfissional.descricao.ilike(termo))
         )
-    return query.order_by(ServicoProfissional.criado_em.desc()).all()
+    servicos = query.order_by(ServicoProfissional.criado_em.desc()).all()
+    return [_enriquecer(s) for s in servicos]
 
 
 @router.get("/services/mine", response_model=list[ServicoOut])
@@ -47,12 +58,13 @@ def list_my_services(
     current_user: Usuario = Depends(get_current_user),
 ):
     """Os próprios serviços do usuário logado, incluindo os inativos."""
-    return (
+    servicos = (
         db.query(ServicoProfissional)
         .filter(ServicoProfissional.usuario_id == current_user.id)
         .order_by(ServicoProfissional.criado_em.desc())
         .all()
     )
+    return [_enriquecer(s) for s in servicos]
 
 
 @router.post("/services", response_model=ServicoOut, status_code=status.HTTP_201_CREATED)
@@ -76,7 +88,7 @@ def create_service(
     db.add(servico)
     db.commit()
     db.refresh(servico)
-    return servico
+    return _enriquecer(servico)
 
 
 @router.patch("/services/{service_id}", response_model=ServicoOut)
@@ -102,7 +114,7 @@ def update_service(
         setattr(servico, campo, valor)
     db.commit()
     db.refresh(servico)
-    return servico
+    return _enriquecer(servico)
 
 
 @router.delete("/services/{service_id}", status_code=status.HTTP_204_NO_CONTENT)
