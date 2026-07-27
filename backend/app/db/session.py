@@ -108,6 +108,12 @@ def _run_light_migrations() -> None:
                 else:
                     conn.execute(text("ALTER TABLE eventos ADD COLUMN status_reuniao VARCHAR"))
                 conn.execute(text("UPDATE eventos SET status_reuniao = 'agendada' WHERE status_reuniao IS NULL"))
+        if "finalizada_em" not in colunas_evento:
+            with engine.begin() as conn:
+                if is_pg:
+                    conn.execute(text("ALTER TABLE eventos ADD COLUMN IF NOT EXISTS finalizada_em TIMESTAMP"))
+                else:
+                    conn.execute(text("ALTER TABLE eventos ADD COLUMN finalizada_em TIMESTAMP"))
 
     if "atas_reuniao" in tabelas:
         colunas_ata = {c["name"] for c in inspector.get_columns("atas_reuniao")}

@@ -455,6 +455,8 @@ def alterar_status_reuniao(
         )
 
     evento.status_reuniao = payload.status_reuniao
+    if payload.status_reuniao == "finalizada":
+        evento.finalizada_em = datetime.now(timezone.utc)
     db.commit()
     db.refresh(evento)
     return evento

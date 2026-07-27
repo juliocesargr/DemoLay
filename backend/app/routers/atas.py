@@ -1,6 +1,8 @@
+import io
 from datetime import datetime, timezone
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Response, UploadFile, status
 from fpdf import FPDF
 from sqlalchemy.orm import Session
@@ -26,6 +28,16 @@ def _pode_gerenciar_ata(current_user: Usuario, evento: Evento) -> bool:
         current_user.perfil_acesso in ("admin", "mestre_conselheiro")
         or current_user.id == evento.organizador_id
     )
+
+
+def _bloquear_se_finalizada(evento: Evento) -> None:
+    """Uma vez que a reunião é finalizada, o registro da ata fica travado —
+    nada mais pode ser alterado (só visualização/exportação do PDF)."""
+    if evento.status_reuniao == "finalizada":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Esta reunião já foi finalizada; a ata não pode mais ser alterada",
+        )
 
 
 def _resolve_capitulo(current_user: Usuario, capitulo_id: UUID | None) -> UUID | None:
@@ -164,6 +176,7 @@ def reprocessar(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ata não encontrada")
     if not _pode_gerenciar_ata(current_user, ata.evento):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão")
+    _bloquear_se_finalizada(ata.evento)
     if not ata.audio_url:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Esta ata não tem áudio")
 
@@ -190,6 +203,7 @@ def editar_ata(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ata não encontrada")
     if not _pode_gerenciar_ata(current_user, ata.evento):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão")
+    _bloquear_se_finalizada(ata.evento)
 
     dados = payload.model_dump(exclude_unset=True)
     for campo, valor in dados.items():
@@ -211,6 +225,7 @@ def aprovar_ata(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ata não encontrada")
     if not _pode_gerenciar_ata(current_user, ata.evento):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão")
+    _bloquear_se_finalizada(ata.evento)
     if ata.status != "concluido":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -237,6 +252,7 @@ def excluir_ata(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ata não encontrada")
     if not _pode_gerenciar_ata(current_user, ata.evento):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão")
+    _bloquear_se_finalizada(ata.evento)
     db.delete(ata)
     db.commit()
 
@@ -268,6 +284,19 @@ def buscar_atas(
         )
     atas = query.order_by(AtaReuniao.criado_em.desc()).limit(100).all()
     return [_enriquecer(a) for a in atas]
+
+
+def _baixar_logo(url: str) -> bytes | None:
+    """Baixa a logo do capítulo para embutir no PDF. Se falhar por
+    qualquer motivo, o PDF é gerado sem a logo (não é crítico)."""
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.get(url)
+        if resp.status_code == 200:
+            return resp.content
+    except httpx.HTTPError:
+        pass
+    return None
 
 
 def _pdf_safe(texto: str | None) -> str:
@@ -315,10 +344,18 @@ def exportar_pdf(
 
     pdf = FPDF()
     pdf.add_page()
+
+    logo_bytes = _baixar_logo(evento.capitulo.logo_url) if evento.capitulo and evento.capitulo.logo_url else None
+    if logo_bytes:
+        try:
+            pdf.image(io.BytesIO(logo_bytes), x=pdf.l_margin, y=8, h=18)
+        except Exception:
+            pass
+
     pdf.set_font("Helvetica", "B", 16)
-    pdf.set_x(pdf.l_margin)
+    pdf.set_xy(pdf.l_margin, 8)
     pdf.cell(pdf.epw, 12, "Ata de Reunião - Conecta DeMolay", align="C")
-    pdf.ln(16)
+    pdf.ln(22)
 
     pdf.set_font("Helvetica", "", 11)
     cabecalho = [
@@ -326,6 +363,10 @@ def exportar_pdf(
         f"Data: {evento.data.strftime('%d/%m/%Y')} as {evento.hora.strftime('%H:%M')}",
         f"Local: {evento.local}",
     ]
+    if ata.criado_em:
+        cabecalho.append(f"Início da gravação: {ata.criado_em.strftime('%d/%m/%Y %H:%M')}")
+    if evento.finalizada_em:
+        cabecalho.append(f"Reunião finalizada às: {evento.finalizada_em.strftime('%d/%m/%Y %H:%M')}")
     if ata.aprovada and ata.aprovada_por is not None:
         cabecalho.append(f"Aprovada por: {ata.aprovada_por.nome}")
     for linha in cabecalho:

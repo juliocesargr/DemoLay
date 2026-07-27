@@ -128,6 +128,7 @@ class EventoOut(BaseModel):
     # Status do ciclo de vida da reunião (agendada/cancelada/finalizada),
     # distinto do `status` acima (que é sobre aprovação).
     status_reuniao: str = "agendada"
+    finalizada_em: datetime | None = None
     # Presença do próprio usuário logado neste evento (RSVP), não persistida
     # no modelo — calculada na hora de montar a resposta.
     minha_presenca: str | None = None

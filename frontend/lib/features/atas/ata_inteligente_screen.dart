@@ -595,13 +595,13 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
         ),
         const SizedBox(height: AppSpacing.lg),
         FilledButton.icon(
-          onPressed: _reprocessar,
+          onPressed: _evento.reuniaoFinalizada ? null : _reprocessar,
           icon: const Icon(Icons.refresh),
           label: const Text('Tentar processar de novo'),
         ),
         const SizedBox(height: AppSpacing.sm),
         OutlinedButton.icon(
-          onPressed: _regravar,
+          onPressed: _evento.reuniaoFinalizada ? null : _regravar,
           icon: const Icon(Icons.mic),
           label: const Text('Gravar novamente'),
         ),
@@ -616,6 +616,7 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
         controller: ctrl,
         minLines: minLines,
         maxLines: maxLines,
+        readOnly: _evento.reuniaoFinalizada,
         decoration: InputDecoration(
           labelText: label,
           border: const OutlineInputBorder(),
@@ -673,11 +674,15 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
           children: [
-            FilledButton.icon(onPressed: _salvar, icon: const Icon(Icons.save), label: const Text('Salvar')),
+            FilledButton.icon(
+              onPressed: _evento.reuniaoFinalizada ? null : _salvar,
+              icon: const Icon(Icons.save),
+              label: const Text('Salvar'),
+            ),
             if (!ata.aprovada)
               FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: context.statusColors.success),
-                onPressed: _aprovar,
+                onPressed: _evento.reuniaoFinalizada ? null : _aprovar,
                 icon: const Icon(Icons.check),
                 label: const Text('Aprovar'),
               ),
@@ -687,7 +692,7 @@ class _AtaInteligenteScreenState extends State<AtaInteligenteScreen> {
               label: const Text('Exportar PDF'),
             ),
             OutlinedButton.icon(
-              onPressed: _regravar,
+              onPressed: _evento.reuniaoFinalizada ? null : _regravar,
               icon: const Icon(Icons.mic),
               label: const Text('Regravar'),
             ),

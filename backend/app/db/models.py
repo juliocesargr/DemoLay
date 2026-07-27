@@ -75,6 +75,9 @@ class Evento(Base):
     # que é sobre aprovação do Mestre Conselheiro). Uma vez "finalizada",
     # não pode mais mudar de status.
     status_reuniao = Column(String, default="agendada")  # agendada, cancelada, finalizada
+    # Preenchido no momento exato em que a reunião é marcada como
+    # finalizada — usado como "horário fim" na ata exportada em PDF.
+    finalizada_em = Column(DateTime, nullable=True)
 
     capitulo = relationship("Capitulo", back_populates="eventos")
     organizador = relationship("Usuario", foreign_keys=[organizador_id])
