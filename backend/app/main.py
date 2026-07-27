@@ -44,6 +44,7 @@ from app.routers.events import router as events_router
 from app.routers.atas import router as atas_router
 from app.routers.finance import router as finance_router
 from app.routers.invites import router as invites_router
+from app.routers.network import router as network_router
 from app.routers.notifications import router as notifications_router
 from app.routers.social import router as social_router
 from app.routers.uploads import router as uploads_router
@@ -63,3 +64,4 @@ app.include_router(uploads_router, prefix="/api/v1/uploads", tags=["uploads"])
 app.include_router(notifications_router, prefix="/api/v1/notifications", tags=["notifications"])
 app.include_router(invites_router, prefix="/api/v1/invites", tags=["invites"])
 app.include_router(atas_router, prefix="/api/v1", tags=["atas"])
+app.include_router(network_router, prefix="/api/v1/network", tags=["network"])

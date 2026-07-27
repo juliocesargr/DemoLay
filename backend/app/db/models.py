@@ -262,3 +262,22 @@ class LancamentoFinanceiro(Base):
     usuario = relationship("Usuario", foreign_keys=[usuario_id])
     criado_por = relationship("Usuario", foreign_keys=[criado_por_id])
     aprovado_por = relationship("Usuario", foreign_keys=[aprovado_por_id])
+
+
+class ServicoProfissional(Base):
+    """Aba Network: serviços que um Demolay oferece (ex.: Engenharia
+    Civil, Arquitetura, Odontologia) para outros membros da rede — visível
+    a todos os capítulos, não só ao próprio."""
+
+    __tablename__ = "servicos_profissionais"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    usuario_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=False)
+    categoria = Column(String, nullable=False)
+    titulo = Column(String, nullable=False)
+    descricao = Column(Text, nullable=False)
+    contato = Column(String, nullable=False)
+    ativo = Column(Boolean, default=True)
+    criado_em = Column(DateTime, default=datetime.utcnow)
+
+    usuario = relationship("Usuario")

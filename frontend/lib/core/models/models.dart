@@ -677,3 +677,43 @@ class CapituloOption {
     );
   }
 }
+
+/// Aba Network: um serviço que um Demolay oferece a outros membros da rede
+/// (ex.: Engenharia Civil, Odontologia). Visível entre capítulos.
+class ServicoProfissional {
+  final String id;
+  final String usuarioId;
+  final Usuario usuario;
+  final String categoria;
+  final String titulo;
+  final String descricao;
+  final String contato;
+  final bool ativo;
+  final DateTime criadoEm;
+
+  ServicoProfissional({
+    required this.id,
+    required this.usuarioId,
+    required this.usuario,
+    required this.categoria,
+    required this.titulo,
+    required this.descricao,
+    required this.contato,
+    required this.ativo,
+    required this.criadoEm,
+  });
+
+  factory ServicoProfissional.fromJson(Map<String, dynamic> json) {
+    return ServicoProfissional(
+      id: json['id'] as String,
+      usuarioId: json['usuario_id'] as String,
+      usuario: Usuario.fromJson(json['usuario'] as Map<String, dynamic>),
+      categoria: json['categoria'] as String,
+      titulo: json['titulo'] as String,
+      descricao: json['descricao'] as String,
+      contato: json['contato'] as String,
+      ativo: json['ativo'] as bool,
+      criadoEm: DateTime.parse(json['criado_em'] as String),
+    );
+  }
+}

@@ -425,4 +425,57 @@ class AtaReuniaoUpdate(BaseModel):
     transcricao: str | None = None
 
 
+CATEGORIAS_SERVICO = (
+    "Advocacia",
+    "Arquitetura",
+    "Contabilidade",
+    "Design",
+    "Educação/Aulas particulares",
+    "Elétrica",
+    "Encanamento/Hidráulica",
+    "Engenharia Civil",
+    "Estética/Beleza",
+    "Fotografia",
+    "Marketing/Publicidade",
+    "Mecânica automotiva",
+    "Medicina",
+    "Odontologia",
+    "Pintura/Reformas",
+    "Programação/TI",
+    "Saúde/Terapias",
+    "Outros",
+)
+
+
+class ServicoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    usuario_id: UUID
+    usuario: UsuarioOut
+    categoria: str
+    titulo: str
+    descricao: str
+    contato: str
+    ativo: bool
+    criado_em: datetime
+
+
+class ServicoIn(BaseModel):
+    categoria: str
+    titulo: str
+    descricao: str
+    contato: str
+
+
+class ServicoUpdate(BaseModel):
+    """Todos os campos são opcionais: só os enviados são alterados."""
+
+    categoria: str | None = None
+    titulo: str | None = None
+    descricao: str | None = None
+    contato: str | None = None
+    ativo: bool | None = None
+
+
 Token.model_rebuild()

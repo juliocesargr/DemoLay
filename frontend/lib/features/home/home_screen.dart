@@ -8,6 +8,7 @@ import '../chapter/chapter_screen.dart';
 import '../events/events_screen.dart';
 import '../feed/feed_screen.dart';
 import '../finance/financeiro_screen.dart';
+import '../network/network_screen.dart';
 import '../notifications/notifications_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -26,6 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
     FeedScreen(),
     ChapterScreen(),
     EventsScreen(),
+    NetworkScreen(),
     FinanceiroScreen(),
     PerfilScreen(),
   ];
@@ -103,6 +105,11 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icon(Icons.calendar_today_outlined),
             selectedIcon: Icon(Icons.calendar_today),
             label: 'Agenda',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.handshake_outlined),
+            selectedIcon: Icon(Icons.handshake),
+            label: 'Network',
           ),
           NavigationDestination(
             icon: Icon(Icons.attach_money_outlined),

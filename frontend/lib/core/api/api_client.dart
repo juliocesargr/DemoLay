@@ -1002,6 +1002,80 @@ class ApiClient {
     throw _errorFor(response);
   }
 
+  // ---------------------------------------------------------------------
+  // Network (serviços oferecidos por Demolays)
+  // ---------------------------------------------------------------------
+
+  Future<List<String>> getServiceCategories(String token) async {
+    final response = await http.get(Uri.parse('$baseUrl/network/categorias'), headers: _authHeaders(token));
+    if (response.statusCode < 200 || response.statusCode >= 300) throw _errorFor(response);
+    final data = jsonDecode(utf8.decode(response.bodyBytes)) as List;
+    return data.cast<String>();
+  }
+
+  /// Serviços ativos de todos os Demolays (não só do próprio capítulo).
+  Future<List<ServicoProfissional>> getServices(String token, {String? categoria, String? q}) async {
+    final uri = Uri.parse('$baseUrl/network/services').replace(queryParameters: {
+      'categoria': ?categoria,
+      'q': ?q,
+    });
+    final response = await http.get(uri, headers: _authHeaders(token));
+    return _decodeList(response).map((e) => ServicoProfissional.fromJson(e)).toList();
+  }
+
+  Future<List<ServicoProfissional>> getMyServices(String token) async {
+    final response = await http.get(Uri.parse('$baseUrl/network/services/mine'), headers: _authHeaders(token));
+    return _decodeList(response).map((e) => ServicoProfissional.fromJson(e)).toList();
+  }
+
+  Future<ServicoProfissional> createService(
+    String token, {
+    required String categoria,
+    required String titulo,
+    required String descricao,
+    required String contato,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/network/services'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'categoria': categoria, 'titulo': titulo, 'descricao': descricao, 'contato': contato}),
+    );
+    return ServicoProfissional.fromJson(_decodeObject(response));
+  }
+
+  Future<ServicoProfissional> updateService(
+    String token,
+    String serviceId, {
+    String? categoria,
+    String? titulo,
+    String? descricao,
+    String? contato,
+    bool? ativo,
+  }) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/network/services/$serviceId'),
+      headers: _authHeaders(token),
+      body: jsonEncode({
+        'categoria': ?categoria,
+        'titulo': ?titulo,
+        'descricao': ?descricao,
+        'contato': ?contato,
+        'ativo': ?ativo,
+      }),
+    );
+    return ServicoProfissional.fromJson(_decodeObject(response));
+  }
+
+  Future<void> deleteService(String token, String serviceId) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/network/services/$serviceId'),
+      headers: _authHeaders(token),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _errorFor(response);
+    }
+  }
+
   List<Map<String, dynamic>> _decodeList(http.Response response) {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(utf8.decode(response.bodyBytes)) as List;
