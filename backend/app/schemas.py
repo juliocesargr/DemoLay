@@ -59,6 +59,8 @@ class UsuarioOut(BaseModel):
     foto_url: str | None = None
     perfil_acesso: str
     cid_demolay: str | None = None
+    telefone: str | None = None
+    profissao: str | None = None
     status: str
     capitulo_id: UUID | None = None
 
@@ -78,6 +80,8 @@ class UsuarioIn(BaseModel):
     cidade: str | None = None
     estado: str | None = None
     cid_demolay: str | None = None
+    telefone: str | None = None
+    profissao: str | None = None
     foto_url: str | None = None
 
 
@@ -99,6 +103,8 @@ class UsuarioUpdate(BaseModel):
     cidade: str | None = None
     estado: str | None = None
     cid_demolay: str | None = None
+    telefone: str | None = None
+    profissao: str | None = None
     foto_url: str | None = None
     status: str | None = None
 
@@ -496,6 +502,8 @@ class MembroRedeOut(BaseModel):
     cid_demolay: str | None = None
     cidade: str | None = None
     estado: str | None = None
+    telefone: str | None = None
+    profissao: str | None = None
     capitulo_nome: str | None = None
     capitulo_numero: int | None = None
 
@@ -517,6 +525,8 @@ class EstudoOut(BaseModel):
     categoria: str
     titulo: str
     conteudo: str
+    arquivo_url: str | None = None
+    arquivo_nome: str | None = None
     autor_id: UUID
     autor: UsuarioOut
     criado_em: datetime
@@ -527,6 +537,8 @@ class EstudoIn(BaseModel):
     categoria: str
     titulo: str
     conteudo: str
+    arquivo_url: str | None = None
+    arquivo_nome: str | None = None
 
 
 class EstudoUpdate(BaseModel):
@@ -535,6 +547,8 @@ class EstudoUpdate(BaseModel):
     categoria: str | None = None
     titulo: str | None = None
     conteudo: str | None = None
+    arquivo_url: str | None = None
+    arquivo_nome: str | None = None
 
 
 Token.model_rebuild()

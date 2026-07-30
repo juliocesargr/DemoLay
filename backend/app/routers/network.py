@@ -61,6 +61,8 @@ def search_members(
             cid_demolay=m.cid_demolay,
             cidade=m.cidade,
             estado=m.estado,
+            telefone=m.telefone,
+            profissao=m.profissao,
             capitulo_nome=m.capitulo.nome if m.capitulo else None,
             capitulo_numero=m.capitulo.numero if m.capitulo else None,
         )

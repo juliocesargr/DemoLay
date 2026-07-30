@@ -39,6 +39,8 @@ class Usuario(Base):
     foto_url = Column(String, nullable=True)
     perfil_acesso = Column(String, default="membro") # admin, mestre_conselheiro, membro, visitante
     cid_demolay = Column(String, nullable=True)
+    telefone = Column(String, nullable=True)
+    profissao = Column(String, nullable=True)
     status = Column(String, default="Ativo")
     criado_em = Column(DateTime, default=datetime.utcnow)
 
@@ -295,6 +297,10 @@ class MaterialEstudo(Base):
     categoria = Column(String, nullable=False)
     titulo = Column(String, nullable=False)
     conteudo = Column(Text, nullable=False)
+    # Anexo opcional (PDF ou imagem) para compartilhar material de apoio
+    # além do texto — ex.: uma apostila em PDF.
+    arquivo_url = Column(String, nullable=True)
+    arquivo_nome = Column(String, nullable=True)
     autor_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=False)
     criado_em = Column(DateTime, default=datetime.utcnow)
     atualizado_em = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

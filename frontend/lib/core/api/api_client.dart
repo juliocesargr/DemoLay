@@ -151,6 +151,8 @@ class ApiClient {
     String? cidade,
     String? estado,
     String? cidDemolay,
+    String? telefone,
+    String? profissao,
     String? status,
   }) async {
     final response = await http.patch(
@@ -173,6 +175,8 @@ class ApiClient {
         'cidade': ?cidade,
         'estado': ?estado,
         'cid_demolay': ?cidDemolay,
+        'telefone': ?telefone,
+        'profissao': ?profissao,
         'status': ?status,
       }),
     );
@@ -1116,26 +1120,46 @@ class ApiClient {
     required String categoria,
     required String titulo,
     required String conteudo,
+    String? arquivoUrl,
+    String? arquivoNome,
   }) async {
     final response = await http.post(
       Uri.parse('$baseUrl/estudos'),
       headers: _authHeaders(token),
-      body: jsonEncode({'categoria': categoria, 'titulo': titulo, 'conteudo': conteudo}),
+      body: jsonEncode({
+        'categoria': categoria,
+        'titulo': titulo,
+        'conteudo': conteudo,
+        'arquivo_url': ?arquivoUrl,
+        'arquivo_nome': ?arquivoNome,
+      }),
     );
     return MaterialEstudo.fromJson(_decodeObject(response));
   }
 
+  /// `arquivoUrl`/`arquivoNome` são sempre enviados literalmente (mesmo
+  /// `null`), diferente dos demais campos — é assim que se remove um
+  /// anexo já existente (omitir o campo faria o backend simplesmente
+  /// ignorar a mudança, igual ao caso do `capitulo_id` em [updateUser]).
   Future<MaterialEstudo> updateEstudo(
     String token,
     String estudoId, {
     String? categoria,
     String? titulo,
     String? conteudo,
+    String? arquivoUrl,
+    String? arquivoNome,
   }) async {
     final response = await http.patch(
       Uri.parse('$baseUrl/estudos/$estudoId'),
       headers: _authHeaders(token),
-      body: jsonEncode({'categoria': ?categoria, 'titulo': ?titulo, 'conteudo': ?conteudo}),
+      body: jsonEncode({
+        'categoria': ?categoria,
+        'titulo': ?titulo,
+        'conteudo': ?conteudo,
+        'arquivo_url': arquivoUrl,
+        'arquivo_nome': arquivoNome,
+      }),
     );
     return MaterialEstudo.fromJson(_decodeObject(response));
   }

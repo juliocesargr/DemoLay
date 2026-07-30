@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
@@ -192,6 +193,9 @@ class _EstudosScreenState extends State<EstudosScreen> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            trailing: estudo.arquivoUrl != null
+                                ? const Icon(Icons.attach_file, size: 18, color: Colors.grey)
+                                : null,
                             onTap: () => _abrirDetalhe(estudo),
                           ),
                         );
@@ -261,6 +265,15 @@ class _EstudoDetailScreenState extends State<_EstudoDetailScreen> {
     }
   }
 
+  Future<void> _abrirAnexo() async {
+    final url = _estudo.arquivoUrl;
+    if (url == null) return;
+    final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível abrir o arquivo')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final f = DateFormat('dd/MM/yyyy');
@@ -288,6 +301,14 @@ class _EstudoDetailScreenState extends State<_EstudoDetailScreen> {
                 'Por ${_estudo.autor.nome} • ${f.format(_estudo.atualizadoEm)}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+              if (_estudo.arquivoUrl != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                OutlinedButton.icon(
+                  onPressed: _abrirAnexo,
+                  icon: const Icon(Icons.attach_file),
+                  label: Text(_estudo.arquivoNome ?? 'Baixar anexo', overflow: TextOverflow.ellipsis),
+                ),
+              ],
               const Divider(height: AppSpacing.lg),
               Text(_estudo.conteudo, style: Theme.of(context).textTheme.bodyLarge),
             ],

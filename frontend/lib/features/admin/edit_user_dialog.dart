@@ -44,6 +44,8 @@ class _EditUserDialogState extends State<EditUserDialog> {
   late final _cidadeController = TextEditingController(text: widget.usuario.cidade ?? '');
   late final _estadoController = TextEditingController(text: widget.usuario.estado ?? '');
   late final _cidDemolayController = TextEditingController(text: widget.usuario.cidDemolay ?? '');
+  late final _telefoneController = TextEditingController(text: widget.usuario.telefone ?? '');
+  late final _profissaoController = TextEditingController(text: widget.usuario.profissao ?? '');
   final _novaSenhaController = TextEditingController();
 
   late String _perfil = widget.usuario.perfilAcesso;
@@ -76,6 +78,8 @@ class _EditUserDialogState extends State<EditUserDialog> {
         cidade: _cidadeController.text.trim(),
         estado: _estadoController.text.trim(),
         cidDemolay: _cidDemolayController.text.trim(),
+        telefone: _telefoneController.text.trim(),
+        profissao: _profissaoController.text.trim(),
         status: _status,
       );
       if (mounted) Navigator.of(context).pop(usuario);
@@ -174,6 +178,31 @@ class _EditUserDialogState extends State<EditUserDialog> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _telefoneController,
+                        decoration: const InputDecoration(
+                          labelText: 'Telefone (opcional)',
+                          border: OutlineInputBorder(),
+                        ),
+                        keyboardType: TextInputType.phone,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _profissaoController,
+                        decoration: const InputDecoration(
+                          labelText: 'Profissão (opcional)',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _perfil,
                   isExpanded: true,
@@ -240,6 +269,8 @@ class _EditUserDialogState extends State<EditUserDialog> {
     _cidadeController.dispose();
     _estadoController.dispose();
     _cidDemolayController.dispose();
+    _telefoneController.dispose();
+    _profissaoController.dispose();
     super.dispose();
   }
 }

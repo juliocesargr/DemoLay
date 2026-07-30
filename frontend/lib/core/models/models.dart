@@ -27,6 +27,8 @@ class Usuario {
   final String? fotoUrl;
   final String perfilAcesso;
   final String? cidDemolay;
+  final String? telefone;
+  final String? profissao;
   final String status;
   final String? capituloId;
 
@@ -42,6 +44,8 @@ class Usuario {
     this.fotoUrl,
     required this.perfilAcesso,
     this.cidDemolay,
+    this.telefone,
+    this.profissao,
     required this.status,
     this.capituloId,
   });
@@ -61,6 +65,8 @@ class Usuario {
       fotoUrl: json['foto_url'] as String?,
       perfilAcesso: json['perfil_acesso'] as String,
       cidDemolay: json['cid_demolay'] as String?,
+      telefone: json['telefone'] as String?,
+      profissao: json['profissao'] as String?,
       status: json['status'] as String,
       capituloId: json['capitulo_id'] as String?,
     );
@@ -735,6 +741,8 @@ class MembroRede {
   final String? cidDemolay;
   final String? cidade;
   final String? estado;
+  final String? telefone;
+  final String? profissao;
   final String? capituloNome;
   final int? capituloNumero;
 
@@ -748,6 +756,8 @@ class MembroRede {
     this.cidDemolay,
     this.cidade,
     this.estado,
+    this.telefone,
+    this.profissao,
     this.capituloNome,
     this.capituloNumero,
   });
@@ -763,6 +773,8 @@ class MembroRede {
       cidDemolay: json['cid_demolay'] as String?,
       cidade: json['cidade'] as String?,
       estado: json['estado'] as String?,
+      telefone: json['telefone'] as String?,
+      profissao: json['profissao'] as String?,
       capituloNome: json['capitulo_nome'] as String?,
       capituloNumero: json['capitulo_numero'] as int?,
     );
@@ -776,6 +788,8 @@ class MaterialEstudo {
   final String categoria;
   final String titulo;
   final String conteudo;
+  final String? arquivoUrl;
+  final String? arquivoNome;
   final String autorId;
   final Usuario autor;
   final DateTime criadoEm;
@@ -786,6 +800,8 @@ class MaterialEstudo {
     required this.categoria,
     required this.titulo,
     required this.conteudo,
+    this.arquivoUrl,
+    this.arquivoNome,
     required this.autorId,
     required this.autor,
     required this.criadoEm,
@@ -798,6 +814,8 @@ class MaterialEstudo {
       categoria: json['categoria'] as String,
       titulo: json['titulo'] as String,
       conteudo: json['conteudo'] as String,
+      arquivoUrl: json['arquivo_url'] as String?,
+      arquivoNome: json['arquivo_nome'] as String?,
       autorId: json['autor_id'] as String,
       autor: Usuario.fromJson(json['autor'] as Map<String, dynamic>),
       criadoEm: DateTime.parse(json['criado_em'] as String),

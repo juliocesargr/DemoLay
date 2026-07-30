@@ -70,6 +70,8 @@ def create_estudo(
         categoria=payload.categoria,
         titulo=payload.titulo,
         conteudo=payload.conteudo,
+        arquivo_url=payload.arquivo_url,
+        arquivo_nome=payload.arquivo_nome,
         autor_id=current_user.id,
     )
     db.add(estudo)

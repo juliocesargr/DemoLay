@@ -452,34 +452,95 @@ class _IrmaosTabState extends State<_IrmaosTab> {
     });
   }
 
-  Future<void> _abrirPerfil(MembroRede membro) async {
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(membro.nome),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
+  Widget _linha(BuildContext context, IconData icon, String texto) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: Colors.grey),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: Text(texto, style: Theme.of(context).textTheme.bodySmall)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCard(BuildContext context, MembroRede membro) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (membro.capituloNome != null)
-              Text('Capítulo: ${membro.capituloNome}${membro.capituloNumero != null ? ' nº ${membro.capituloNumero}' : ''}'),
-            if (membro.cargo != null) Text('Cargo: ${membro.cargo}'),
-            if (membro.cidDemolay != null) Text('CID DeMolay: ${membro.cidDemolay}'),
-            if (membro.cidade != null) Text('Cidade: ${membro.cidade}${membro.estado != null ? '/${membro.estado}' : ''}'),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                  backgroundImage: membro.fotoUrl != null ? NetworkImage(membro.fotoUrl!) : null,
+                  child: membro.fotoUrl == null
+                      ? Text(
+                          membro.nome.isNotEmpty ? membro.nome[0].toUpperCase() : '?',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                          ),
+                        )
+                      : null,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(membro.nome, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      if (membro.cargo != null) ...[
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            membro.cargo!,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: AppSpacing.sm),
-            Text('E-mail: ${membro.email}', style: const TextStyle(fontWeight: FontWeight.bold)),
+            if (membro.capituloNome != null)
+              _linha(
+                context,
+                Icons.location_on_outlined,
+                '${membro.capituloNome}${membro.capituloNumero != null ? ' nº ${membro.capituloNumero}' : ''}'
+                '${membro.cidade != null ? ' • ${membro.cidade}${membro.estado != null ? '/${membro.estado}' : ''}' : ''}',
+              ),
+            if (membro.cidDemolay != null) _linha(context, Icons.badge_outlined, 'CID DeMolay: ${membro.cidDemolay}'),
+            if (membro.profissao != null) _linha(context, Icons.work_outline, membro.profissao!),
+            if (membro.telefone != null) _linha(context, Icons.phone_outlined, membro.telefone!),
+            _linha(context, Icons.email_outlined, membro.email),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Fechar')),
-        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     return ContentWidth(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -523,31 +584,7 @@ class _IrmaosTabState extends State<_IrmaosTab> {
                       return ListView.builder(
                         padding: _listPadding,
                         itemCount: membros.length,
-                        itemBuilder: (context, index) {
-                          final membro = membros[index];
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
-                            child: ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                                backgroundImage: membro.fotoUrl != null ? NetworkImage(membro.fotoUrl!) : null,
-                                child: membro.fotoUrl == null
-                                    ? Icon(Icons.person, color: Theme.of(context).colorScheme.primary)
-                                    : null,
-                              ),
-                              title: Text(membro.nome, style: const TextStyle(fontWeight: FontWeight.bold)),
-                              subtitle: Text(
-                                membro.capituloNome != null
-                                    ? '${membro.capituloNome}${membro.capituloNumero != null ? ' nº ${membro.capituloNumero}' : ''}'
-                                    : 'Sem capítulo vinculado',
-                                style: textTheme.bodySmall,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              onTap: () => _abrirPerfil(membro),
-                            ),
-                          );
-                        },
+                        itemBuilder: (context, index) => _buildCard(context, membros[index]),
                       );
                     },
                   ),
