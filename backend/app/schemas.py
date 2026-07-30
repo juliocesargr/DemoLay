@@ -482,4 +482,59 @@ class ServicoUpdate(BaseModel):
     ativo: bool | None = None
 
 
+class MembroRedeOut(BaseModel):
+    """Resultado da busca de Demolays em toda a rede (todos os
+    capítulos) — mais enxuto que UsuarioOut, sem dados administrativos
+    (perfil_acesso, status)."""
+
+    id: UUID
+    nome: str
+    nickname: str | None = None
+    email: str
+    foto_url: str | None = None
+    cargo: str | None = None
+    cid_demolay: str | None = None
+    cidade: str | None = None
+    estado: str | None = None
+    capitulo_nome: str | None = None
+    capitulo_numero: int | None = None
+
+
+CATEGORIAS_ESTUDO = (
+    "Preceitos Cardeais",
+    "Graus e Cerimônias",
+    "História do DeMolay",
+    "Liderança e Oratória",
+    "Cidadania e Patriotismo",
+    "Outros",
+)
+
+
+class EstudoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    categoria: str
+    titulo: str
+    conteudo: str
+    autor_id: UUID
+    autor: UsuarioOut
+    criado_em: datetime
+    atualizado_em: datetime
+
+
+class EstudoIn(BaseModel):
+    categoria: str
+    titulo: str
+    conteudo: str
+
+
+class EstudoUpdate(BaseModel):
+    """Todos os campos são opcionais: só os enviados são alterados."""
+
+    categoria: str | None = None
+    titulo: str | None = None
+    conteudo: str | None = None
+
+
 Token.model_rebuild()

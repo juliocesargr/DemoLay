@@ -5,6 +5,7 @@ import '../../core/session/auth_session.dart';
 import '../account/account_info_sheet.dart';
 import '../account/perfil_screen.dart';
 import '../chapter/chapter_screen.dart';
+import '../estudos/estudos_screen.dart';
 import '../events/events_screen.dart';
 import '../feed/feed_screen.dart';
 import '../finance/financeiro_screen.dart';
@@ -28,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ChapterScreen(),
     EventsScreen(),
     NetworkScreen(),
+    EstudosScreen(),
     FinanceiroScreen(),
     PerfilScreen(),
   ];
@@ -110,6 +112,11 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icon(Icons.handshake_outlined),
             selectedIcon: Icon(Icons.handshake),
             label: 'Network',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.menu_book_outlined),
+            selectedIcon: Icon(Icons.menu_book),
+            label: 'Estudos',
           ),
           NavigationDestination(
             icon: Icon(Icons.attach_money_outlined),

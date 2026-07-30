@@ -723,3 +723,85 @@ class ServicoProfissional {
     );
   }
 }
+
+/// Resultado da busca de Demolays em toda a rede (qualquer capítulo).
+class MembroRede {
+  final String id;
+  final String nome;
+  final String? nickname;
+  final String email;
+  final String? fotoUrl;
+  final String? cargo;
+  final String? cidDemolay;
+  final String? cidade;
+  final String? estado;
+  final String? capituloNome;
+  final int? capituloNumero;
+
+  MembroRede({
+    required this.id,
+    required this.nome,
+    this.nickname,
+    required this.email,
+    this.fotoUrl,
+    this.cargo,
+    this.cidDemolay,
+    this.cidade,
+    this.estado,
+    this.capituloNome,
+    this.capituloNumero,
+  });
+
+  factory MembroRede.fromJson(Map<String, dynamic> json) {
+    return MembroRede(
+      id: json['id'] as String,
+      nome: json['nome'] as String,
+      nickname: json['nickname'] as String?,
+      email: json['email'] as String,
+      fotoUrl: json['foto_url'] as String?,
+      cargo: json['cargo'] as String?,
+      cidDemolay: json['cid_demolay'] as String?,
+      cidade: json['cidade'] as String?,
+      estado: json['estado'] as String?,
+      capituloNome: json['capitulo_nome'] as String?,
+      capituloNumero: json['capitulo_numero'] as int?,
+    );
+  }
+}
+
+/// Aba Estudos: conteúdo educativo sobre a Ordem DeMolay, publicado pelo
+/// Mestre Conselheiro/admin.
+class MaterialEstudo {
+  final String id;
+  final String categoria;
+  final String titulo;
+  final String conteudo;
+  final String autorId;
+  final Usuario autor;
+  final DateTime criadoEm;
+  final DateTime atualizadoEm;
+
+  MaterialEstudo({
+    required this.id,
+    required this.categoria,
+    required this.titulo,
+    required this.conteudo,
+    required this.autorId,
+    required this.autor,
+    required this.criadoEm,
+    required this.atualizadoEm,
+  });
+
+  factory MaterialEstudo.fromJson(Map<String, dynamic> json) {
+    return MaterialEstudo(
+      id: json['id'] as String,
+      categoria: json['categoria'] as String,
+      titulo: json['titulo'] as String,
+      conteudo: json['conteudo'] as String,
+      autorId: json['autor_id'] as String,
+      autor: Usuario.fromJson(json['autor'] as Map<String, dynamic>),
+      criadoEm: DateTime.parse(json['criado_em'] as String),
+      atualizadoEm: DateTime.parse(json['atualizado_em'] as String),
+    );
+  }
+}

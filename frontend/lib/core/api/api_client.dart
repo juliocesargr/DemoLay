@@ -1083,6 +1083,73 @@ class ApiClient {
     }
   }
 
+  /// Busca Demolays pelo nome em toda a rede, independente do capítulo.
+  /// Devolve lista vazia se `q` estiver em branco.
+  Future<List<MembroRede>> searchMembers(String token, String q) async {
+    final uri = Uri.parse('$baseUrl/network/members').replace(queryParameters: {'q': q});
+    final response = await http.get(uri, headers: _authHeaders(token));
+    return _decodeList(response).map((e) => MembroRede.fromJson(e)).toList();
+  }
+
+  // ---------------------------------------------------------------------
+  // Estudos (conteúdo educativo sobre a Ordem DeMolay)
+  // ---------------------------------------------------------------------
+
+  Future<List<String>> getEstudoCategories(String token) async {
+    final response = await http.get(Uri.parse('$baseUrl/estudos/categorias'), headers: _authHeaders(token));
+    if (response.statusCode < 200 || response.statusCode >= 300) throw _errorFor(response);
+    final data = jsonDecode(utf8.decode(response.bodyBytes)) as List;
+    return data.cast<String>();
+  }
+
+  Future<List<MaterialEstudo>> getEstudos(String token, {String? categoria, String? q}) async {
+    final uri = Uri.parse('$baseUrl/estudos').replace(queryParameters: {
+      'categoria': ?categoria,
+      'q': ?q,
+    });
+    final response = await http.get(uri, headers: _authHeaders(token));
+    return _decodeList(response).map((e) => MaterialEstudo.fromJson(e)).toList();
+  }
+
+  Future<MaterialEstudo> createEstudo(
+    String token, {
+    required String categoria,
+    required String titulo,
+    required String conteudo,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/estudos'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'categoria': categoria, 'titulo': titulo, 'conteudo': conteudo}),
+    );
+    return MaterialEstudo.fromJson(_decodeObject(response));
+  }
+
+  Future<MaterialEstudo> updateEstudo(
+    String token,
+    String estudoId, {
+    String? categoria,
+    String? titulo,
+    String? conteudo,
+  }) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/estudos/$estudoId'),
+      headers: _authHeaders(token),
+      body: jsonEncode({'categoria': ?categoria, 'titulo': ?titulo, 'conteudo': ?conteudo}),
+    );
+    return MaterialEstudo.fromJson(_decodeObject(response));
+  }
+
+  Future<void> deleteEstudo(String token, String estudoId) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/estudos/$estudoId'),
+      headers: _authHeaders(token),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _errorFor(response);
+    }
+  }
+
   List<Map<String, dynamic>> _decodeList(http.Response response) {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(utf8.decode(response.bodyBytes)) as List;

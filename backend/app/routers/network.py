@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.api_deps import get_current_user
 from app.db.models import ServicoProfissional, Usuario
 from app.db.session import get_db
-from app.schemas import CATEGORIAS_SERVICO, ServicoIn, ServicoOut, ServicoUpdate
+from app.schemas import CATEGORIAS_SERVICO, MembroRedeOut, ServicoIn, ServicoOut, ServicoUpdate
 
 router = APIRouter()
 
@@ -28,6 +28,44 @@ def _enriquecer(servico: ServicoProfissional) -> ServicoProfissional:
 @router.get("/categorias", response_model=list[str])
 def list_categorias():
     return list(CATEGORIAS_SERVICO)
+
+
+@router.get("/members", response_model=list[MembroRedeOut])
+def search_members(
+    q: str = "",
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Busca de Demolays em toda a rede, independente do capítulo — usado
+    para encontrar um irmão de outro capítulo pelo nome."""
+    termo = q.strip()
+    if not termo:
+        return []
+
+    membros = (
+        db.query(Usuario)
+        .filter(Usuario.status == "Ativo")
+        .filter(Usuario.nome.ilike(f"%{termo}%"))
+        .order_by(Usuario.nome)
+        .limit(30)
+        .all()
+    )
+    return [
+        MembroRedeOut(
+            id=m.id,
+            nome=m.nome,
+            nickname=m.nickname,
+            email=m.email,
+            foto_url=m.foto_url,
+            cargo=m.cargo,
+            cid_demolay=m.cid_demolay,
+            cidade=m.cidade,
+            estado=m.estado,
+            capitulo_nome=m.capitulo.nome if m.capitulo else None,
+            capitulo_numero=m.capitulo.numero if m.capitulo else None,
+        )
+        for m in membros
+    ]
 
 
 @router.get("/services", response_model=list[ServicoOut])

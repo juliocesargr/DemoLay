@@ -24,7 +24,7 @@ class _NetworkScreenState extends State<NetworkScreen> with SingleTickerProvider
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
   }
 
   @override
@@ -42,16 +42,19 @@ class _NetworkScreenState extends State<NetworkScreen> with SingleTickerProvider
           elevation: 1,
           child: TabBar(
             controller: _tabController,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: const [
               Tab(text: 'Buscar'),
               Tab(text: 'Meus Serviços'),
+              Tab(text: 'Irmãos'),
             ],
           ),
         ),
         Expanded(
           child: TabBarView(
             controller: _tabController,
-            children: const [_BuscarTab(), _MeusServicosTab()],
+            children: const [_BuscarTab(), _MeusServicosTab(), _IrmaosTab()],
           ),
         ),
       ],
@@ -423,5 +426,140 @@ class _MeusServicosTabState extends State<_MeusServicosTab> {
         ),
       ),
     );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Aba "Irmãos": busca de Demolays em toda a rede, independente do capítulo
+// ---------------------------------------------------------------------------
+
+class _IrmaosTab extends StatefulWidget {
+  const _IrmaosTab();
+
+  @override
+  State<_IrmaosTab> createState() => _IrmaosTabState();
+}
+
+class _IrmaosTabState extends State<_IrmaosTab> {
+  final ApiClient _api = ApiClient();
+  final _buscaController = TextEditingController();
+  Future<List<MembroRede>>? _future;
+
+  void _buscar() {
+    final termo = _buscaController.text.trim();
+    setState(() {
+      _future = termo.isEmpty ? null : _api.searchMembers(AuthSession.instance.token!, termo);
+    });
+  }
+
+  Future<void> _abrirPerfil(MembroRede membro) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(membro.nome),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (membro.capituloNome != null)
+              Text('Capítulo: ${membro.capituloNome}${membro.capituloNumero != null ? ' nº ${membro.capituloNumero}' : ''}'),
+            if (membro.cargo != null) Text('Cargo: ${membro.cargo}'),
+            if (membro.cidDemolay != null) Text('CID DeMolay: ${membro.cidDemolay}'),
+            if (membro.cidade != null) Text('Cidade: ${membro.cidade}${membro.estado != null ? '/${membro.estado}' : ''}'),
+            const SizedBox(height: AppSpacing.sm),
+            Text('E-mail: ${membro.email}', style: const TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Fechar')),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return ContentWidth(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: TextField(
+              controller: _buscaController,
+              decoration: InputDecoration(
+                hintText: 'Digite o nome do irmão...',
+                prefixIcon: const Icon(Icons.search),
+                border: const OutlineInputBorder(),
+                isDense: true,
+                suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _buscar),
+              ),
+              onSubmitted: (_) => _buscar(),
+            ),
+          ),
+          Expanded(
+            child: _future == null
+                ? const EmptyState(
+                    icon: Icons.person_search_outlined,
+                    message: 'Digite o nome de um irmão para buscar em todos os capítulos.',
+                  )
+                : FutureBuilder<List<MembroRede>>(
+                    future: _future,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      if (snapshot.hasError) {
+                        return ErrorState(error: snapshot.error!, onRetry: _buscar);
+                      }
+                      final membros = snapshot.data ?? [];
+                      if (membros.isEmpty) {
+                        return const EmptyState(
+                          icon: Icons.person_off_outlined,
+                          message: 'Nenhum irmão encontrado com esse nome.',
+                        );
+                      }
+                      return ListView.builder(
+                        padding: _listPadding,
+                        itemCount: membros.length,
+                        itemBuilder: (context, index) {
+                          final membro = membros[index];
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: AppSpacing.listGap),
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                                backgroundImage: membro.fotoUrl != null ? NetworkImage(membro.fotoUrl!) : null,
+                                child: membro.fotoUrl == null
+                                    ? Icon(Icons.person, color: Theme.of(context).colorScheme.primary)
+                                    : null,
+                              ),
+                              title: Text(membro.nome, style: const TextStyle(fontWeight: FontWeight.bold)),
+                              subtitle: Text(
+                                membro.capituloNome != null
+                                    ? '${membro.capituloNome}${membro.capituloNumero != null ? ' nº ${membro.capituloNumero}' : ''}'
+                                    : 'Sem capítulo vinculado',
+                                style: textTheme.bodySmall,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onTap: () => _abrirPerfil(membro),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _buscaController.dispose();
+    super.dispose();
   }
 }

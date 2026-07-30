@@ -281,3 +281,22 @@ class ServicoProfissional(Base):
     criado_em = Column(DateTime, default=datetime.utcnow)
 
     usuario = relationship("Usuario")
+
+
+class MaterialEstudo(Base):
+    """Aba Estudos: conteúdo educativo sobre a Ordem DeMolay (Preceitos
+    Cardeais, graus, história, liderança) publicado pelo Mestre
+    Conselheiro/admin para os membros lerem — igual a um mural de
+    referência, não um fórum aberto a qualquer membro editar."""
+
+    __tablename__ = "materiais_estudo"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    categoria = Column(String, nullable=False)
+    titulo = Column(String, nullable=False)
+    conteudo = Column(Text, nullable=False)
+    autor_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=False)
+    criado_em = Column(DateTime, default=datetime.utcnow)
+    atualizado_em = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    autor = relationship("Usuario")
