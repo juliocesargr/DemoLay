@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from fpdf import FPDF
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.api_deps import get_current_user, get_current_user_from_header_or_query
@@ -69,6 +70,9 @@ def list_entries(
     status_: str | None = None,
     data_inicio: date | None = None,
     data_fim: date | None = None,
+    q: str | None = None,
+    vencido: bool = False,
+    a_vencer: bool = False,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
@@ -92,6 +96,18 @@ def list_entries(
         query = query.filter(LancamentoFinanceiro.data_vencimento >= data_inicio)
     if data_fim:
         query = query.filter(LancamentoFinanceiro.data_vencimento <= data_fim)
+    if q:
+        termo = f"%{q}%"
+        query = query.outerjoin(Usuario, LancamentoFinanceiro.usuario_id == Usuario.id).filter(
+            or_(LancamentoFinanceiro.descricao.ilike(termo), Usuario.nome.ilike(termo))
+        )
+    # "Vencido"/"a vencer" são derivados (status ainda em aberto + relação
+    # com a data de hoje), não um valor de status guardado no banco.
+    em_aberto = LancamentoFinanceiro.status.in_(("pendente", "aguardando_aprovacao"))
+    if vencido:
+        query = query.filter(em_aberto, LancamentoFinanceiro.data_vencimento < date.today())
+    if a_vencer:
+        query = query.filter(em_aberto, LancamentoFinanceiro.data_vencimento >= date.today())
     return query.order_by(LancamentoFinanceiro.data_vencimento.desc()).all()
 
 

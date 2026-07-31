@@ -676,6 +676,9 @@ class ApiClient {
     String? categoria,
     String? status,
     String? eventoId,
+    String? q,
+    bool vencido = false,
+    bool aVencer = false,
   }) async {
     final params = <String, String>{
       'capitulo_id': ?capituloId,
@@ -683,6 +686,9 @@ class ApiClient {
       'categoria': ?categoria,
       'status_': ?status,
       'evento_id': ?eventoId,
+      'q': ?q,
+      if (vencido) 'vencido': 'true',
+      if (aVencer) 'a_vencer': 'true',
     };
     final uri = Uri.parse('$baseUrl/finance/entries').replace(queryParameters: params.isEmpty ? null : params);
     final response = await http.get(uri, headers: _authHeaders(token));

@@ -109,7 +109,14 @@ class _LancamentosTabState extends State<_LancamentosTab> {
   late Future<_FinanceData> _future;
 
   String? _filtroTipo;
+  // Além dos valores reais de status ('pendente', 'aguardando_aprovacao',
+  // 'pago', 'recebido'), aceita dois sentinelas para os filtros derivados
+  // "Vencido"/"A vencer" (data de vencimento + status ainda em aberto, não
+  // um valor de status guardado no banco).
   String? _filtroStatus;
+  static const _statusVencido = '__vencido__';
+  static const _statusAVencer = '__a_vencer__';
+  final _buscaController = TextEditingController();
 
   /// Capítulo ativo da sessão: o próprio, para membros/mestres, ou o
   /// escolhido na tela inicial, para admins sem capítulo fixo.
@@ -135,7 +142,15 @@ class _LancamentosTabState extends State<_LancamentosTab> {
     }
 
     final results = await Future.wait([
-      _api.getFinanceEntries(token, capituloId: capituloId, tipo: _filtroTipo, status: _filtroStatus),
+      _api.getFinanceEntries(
+        token,
+        capituloId: capituloId,
+        tipo: _filtroTipo,
+        status: (_filtroStatus == _statusVencido || _filtroStatus == _statusAVencer) ? null : _filtroStatus,
+        vencido: _filtroStatus == _statusVencido,
+        aVencer: _filtroStatus == _statusAVencer,
+        q: _buscaController.text.trim().isEmpty ? null : _buscaController.text.trim(),
+      ),
       _api.getFinanceSummary(token, capituloId: capituloId),
       _api.getEvents(token, capituloId: capituloId),
       _api.getUsers(token, capituloId: capituloId),
@@ -147,6 +162,7 @@ class _LancamentosTabState extends State<_LancamentosTab> {
       results[3] as List<Usuario>,
     );
   }
+
 
   Future<void> _refresh() async {
     setState(() => _future = _load());
@@ -409,41 +425,83 @@ class _LancamentosTabState extends State<_LancamentosTab> {
     );
   }
 
+  Widget _statusChip(String label, String valor) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: _filtroStatus == valor,
+      onSelected: (_) => setState(() {
+        _filtroStatus = _filtroStatus == valor ? null : valor;
+        _future = _load();
+      }),
+    );
+  }
+
   Widget _buildFilters() {
-    return Wrap(
-      spacing: AppSpacing.sm,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ChoiceChip(
-          label: const Text('Todos'),
-          selected: _filtroTipo == null,
-          onSelected: (_) => setState(() {
-            _filtroTipo = null;
-            _future = _load();
-          }),
+        TextField(
+          controller: _buscaController,
+          decoration: InputDecoration(
+            hintText: 'Buscar por nome ou descrição...',
+            prefixIcon: const Icon(Icons.search),
+            border: const OutlineInputBorder(),
+            isDense: true,
+            suffixIcon: _buscaController.text.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () {
+                      _buscaController.clear();
+                      setState(() => _future = _load());
+                    },
+                  ),
+          ),
+          onSubmitted: (_) => setState(() => _future = _load()),
         ),
-        ChoiceChip(
-          label: const Text('Receitas'),
-          selected: _filtroTipo == 'receita',
-          onSelected: (_) => setState(() {
-            _filtroTipo = 'receita';
-            _future = _load();
-          }),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            ChoiceChip(
+              label: const Text('Todos'),
+              selected: _filtroTipo == null,
+              onSelected: (_) => setState(() {
+                _filtroTipo = null;
+                _future = _load();
+              }),
+            ),
+            ChoiceChip(
+              label: const Text('Receitas'),
+              selected: _filtroTipo == 'receita',
+              onSelected: (_) => setState(() {
+                _filtroTipo = 'receita';
+                _future = _load();
+              }),
+            ),
+            ChoiceChip(
+              label: const Text('Despesas'),
+              selected: _filtroTipo == 'despesa',
+              onSelected: (_) => setState(() {
+                _filtroTipo = 'despesa';
+                _future = _load();
+              }),
+            ),
+          ],
         ),
-        ChoiceChip(
-          label: const Text('Despesas'),
-          selected: _filtroTipo == 'despesa',
-          onSelected: (_) => setState(() {
-            _filtroTipo = 'despesa';
-            _future = _load();
-          }),
-        ),
-        ChoiceChip(
-          label: const Text('Pendentes'),
-          selected: _filtroStatus == 'pendente',
-          onSelected: (_) => setState(() {
-            _filtroStatus = _filtroStatus == 'pendente' ? null : 'pendente';
-            _future = _load();
-          }),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            _statusChip('Pendente', 'pendente'),
+            _statusChip('Aguardando aprovação', 'aguardando_aprovacao'),
+            _statusChip('Pago', 'pago'),
+            _statusChip('Recebido', 'recebido'),
+            _statusChip('Vencido', _statusVencido),
+            _statusChip('A vencer', _statusAVencer),
+          ],
         ),
       ],
     );
@@ -574,6 +632,12 @@ class _LancamentosTabState extends State<_LancamentosTab> {
         ),
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _buscaController.dispose();
+    super.dispose();
   }
 }
 
