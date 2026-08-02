@@ -8,6 +8,7 @@ from app.core.security import hash_password
 from app.db.models import Aviso, Capitulo, Mensalidade, Usuario
 from app.db.session import get_db
 from app.schemas import (
+    NIVEIS_VALIDOS,
     PERFIS_VALIDOS,
     AvisoOut,
     CapituloIn,
@@ -53,6 +54,11 @@ def create_user(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"perfil_acesso deve ser um de: {', '.join(PERFIS_VALIDOS)}",
         )
+    if payload.nivel is not None and payload.nivel not in NIVEIS_VALIDOS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"nivel deve ser um de: {', '.join(NIVEIS_VALIDOS)}",
+        )
 
     # E-mails são sempre normalizados para minúsculo, tanto para evitar
     # contas duplicadas que só diferem em caixa quanto para permitir o
@@ -85,6 +91,9 @@ def create_user(
         cidade=payload.cidade,
         estado=payload.estado,
         cid_demolay=payload.cid_demolay,
+        telefone=payload.telefone,
+        profissao=payload.profissao,
+        nivel=payload.nivel or "iniciatico",
         foto_url=payload.foto_url,
         status="Ativo",
     )
@@ -127,6 +136,11 @@ def update_user(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"perfil_acesso deve ser um de: {', '.join(PERFIS_VALIDOS)}",
+        )
+    if "nivel" in dados and dados["nivel"] not in NIVEIS_VALIDOS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"nivel deve ser um de: {', '.join(NIVEIS_VALIDOS)}",
         )
 
     if "email" in dados:

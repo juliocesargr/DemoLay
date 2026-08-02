@@ -15,6 +15,19 @@ String tipoContaLabel(String perfilAcesso) {
   }
 }
 
+/// Mapeia o valor bruto de `nivel` (grau iniciático) para um rótulo
+/// legível em português.
+String nivelLabel(String nivel) {
+  switch (nivel) {
+    case 'demolay':
+      return 'DeMolay';
+    case 'iniciatico':
+      return 'Iniciático';
+    default:
+      return nivel;
+  }
+}
+
 class Usuario {
   final String id;
   final String nome;
@@ -29,6 +42,9 @@ class Usuario {
   final String? cidDemolay;
   final String? telefone;
   final String? profissao;
+  // Grau iniciático — distinto de perfilAcesso (que é sobre permissões no
+  // app). 'iniciatico' | 'demolay'.
+  final String nivel;
   final String status;
   final String? capituloId;
 
@@ -46,11 +62,13 @@ class Usuario {
     this.cidDemolay,
     this.telefone,
     this.profissao,
+    this.nivel = 'iniciatico',
     required this.status,
     this.capituloId,
   });
 
   String get tipoContaDescricao => tipoContaLabel(perfilAcesso);
+  bool get isDemolay => nivel == 'demolay';
 
   factory Usuario.fromJson(Map<String, dynamic> json) {
     return Usuario(
@@ -67,6 +85,7 @@ class Usuario {
       cidDemolay: json['cid_demolay'] as String?,
       telefone: json['telefone'] as String?,
       profissao: json['profissao'] as String?,
+      nivel: json['nivel'] as String? ?? 'iniciatico',
       status: json['status'] as String,
       capituloId: json['capitulo_id'] as String?,
     );

@@ -13,6 +13,14 @@ const Map<String, String> perfisAcesso = {
   'visitante': 'Visitante',
 };
 
+/// Grau iniciático — distinto de perfisAcesso (que é sobre permissões no
+/// app). Controla o acesso a conteúdo reservado a quem já é DeMolay (ex.:
+/// aba Estudos).
+const Map<String, String> niveisIniciacao = {
+  'iniciatico': 'Iniciático',
+  'demolay': 'DeMolay',
+};
+
 /// Formulário de cadastro de novo usuário, acessível apenas a quem tem
 /// perfil_acesso 'admin'. É aqui que o administrador atribui o perfil de
 /// acesso de cada novo membro.
@@ -46,6 +54,7 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
   final _estadoController = TextEditingController();
 
   String _perfil = 'membro';
+  String _nivel = 'iniciatico';
   String? _capituloId;
   bool _salvando = false;
   String? _erro;
@@ -79,6 +88,7 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
         cep: _cepController.text.trim().isEmpty ? null : _cepController.text.trim(),
         cidade: _cidadeController.text.trim().isEmpty ? null : _cidadeController.text.trim(),
         estado: _estadoController.text.trim().isEmpty ? null : _estadoController.text.trim(),
+        nivel: _nivel,
       );
       if (mounted) Navigator.of(context).pop(usuario);
     } catch (e) {
@@ -175,6 +185,16 @@ class _CreateUserDialogState extends State<CreateUserDialog> {
                       .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
                       .toList(),
                   onChanged: (v) => setState(() => _perfil = v ?? _perfil),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _nivel,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Grau iniciático', border: OutlineInputBorder()),
+                  items: niveisIniciacao.entries
+                      .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                      .toList(),
+                  onChanged: (v) => setState(() => _nivel = v ?? _nivel),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String?>(

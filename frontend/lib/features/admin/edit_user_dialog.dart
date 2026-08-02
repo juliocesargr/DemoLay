@@ -5,7 +5,7 @@ import '../../core/models/models.dart';
 import '../../core/session/auth_session.dart';
 import '../../core/widgets/cep_field.dart';
 import '../../core/widgets/responsive_dialog.dart';
-import 'create_user_dialog.dart' show perfisAcesso;
+import 'create_user_dialog.dart' show niveisIniciacao, perfisAcesso;
 
 const List<String> statusUsuario = ['Ativo', 'Inativo'];
 
@@ -49,6 +49,7 @@ class _EditUserDialogState extends State<EditUserDialog> {
   final _novaSenhaController = TextEditingController();
 
   late String _perfil = widget.usuario.perfilAcesso;
+  late String _nivel = niveisIniciacao.containsKey(widget.usuario.nivel) ? widget.usuario.nivel : 'iniciatico';
   late String? _capituloId = widget.usuario.capituloId;
   late String _status =
       statusUsuario.contains(widget.usuario.status) ? widget.usuario.status : statusUsuario.first;
@@ -80,6 +81,7 @@ class _EditUserDialogState extends State<EditUserDialog> {
         cidDemolay: _cidDemolayController.text.trim(),
         telefone: _telefoneController.text.trim(),
         profissao: _profissaoController.text.trim(),
+        nivel: _nivel,
         status: _status,
       );
       if (mounted) Navigator.of(context).pop(usuario);
@@ -212,6 +214,16 @@ class _EditUserDialogState extends State<EditUserDialog> {
                       .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
                       .toList(),
                   onChanged: (v) => setState(() => _perfil = v ?? _perfil),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _nivel,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Grau iniciático', border: OutlineInputBorder()),
+                  items: niveisIniciacao.entries
+                      .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                      .toList(),
+                  onChanged: (v) => setState(() => _nivel = v ?? _nivel),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String?>(

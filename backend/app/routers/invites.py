@@ -121,6 +121,9 @@ def register_via_invite(token: str, payload: ConviteRegisterIn, db: Session = De
         cidade=payload.cidade,
         estado=payload.estado,
         status="Pendente",
+        # `nivel` não é definido aqui de propósito: cai no default do
+        # modelo ("iniciatico") — quem se cadastra pelo convite ainda não
+        # fez o Grau DeMolay; o admin/Mestre promove depois em Editar Usuário.
     )
     db.add(usuario)
     db.commit()

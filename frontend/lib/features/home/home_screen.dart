@@ -24,14 +24,25 @@ class _HomeScreenState extends State<HomeScreen> {
   final ApiClient _api = ApiClient();
   late Future<int> _unreadFuture;
 
-  final List<Widget> _screens = const [
-    FeedScreen(),
-    ChapterScreen(),
-    EventsScreen(),
-    NetworkScreen(),
-    EstudosScreen(),
-    FinanceiroScreen(),
-    PerfilScreen(),
+  /// A aba Estudos guarda conteúdo do Grau DeMolay (Nível 2) — quem ainda é
+  /// só Iniciático (Nível 1) não a vê. Admin/Mestre sempre veem, já que
+  /// gerenciam o conteúdo independente do próprio nível.
+  bool get _podeVerEstudos {
+    final usuario = AuthSession.instance.currentUser;
+    if (usuario == null) return false;
+    return usuario.perfilAcesso == 'admin' ||
+        usuario.perfilAcesso == 'mestre_conselheiro' ||
+        usuario.isDemolay;
+  }
+
+  late final List<Widget> _screens = [
+    const FeedScreen(),
+    const ChapterScreen(),
+    const EventsScreen(),
+    const NetworkScreen(),
+    if (_podeVerEstudos) const EstudosScreen(),
+    const FinanceiroScreen(),
+    const PerfilScreen(),
   ];
 
   @override
@@ -92,38 +103,39 @@ class _HomeScreenState extends State<HomeScreen> {
             _selectedIndex = index;
           });
         },
-        destinations: const <NavigationDestination>[
-          NavigationDestination(
+        destinations: <NavigationDestination>[
+          const NavigationDestination(
             icon: Icon(Icons.groups_outlined),
             selectedIcon: Icon(Icons.groups),
             label: 'Conecta',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.shield_outlined),
             selectedIcon: Icon(Icons.shield),
             label: 'Capítulo',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.calendar_today_outlined),
             selectedIcon: Icon(Icons.calendar_today),
             label: 'Agenda',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.handshake_outlined),
             selectedIcon: Icon(Icons.handshake),
             label: 'Network',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            selectedIcon: Icon(Icons.menu_book),
-            label: 'Estudos',
-          ),
-          NavigationDestination(
+          if (_podeVerEstudos)
+            const NavigationDestination(
+              icon: Icon(Icons.menu_book_outlined),
+              selectedIcon: Icon(Icons.menu_book),
+              label: 'Estudos',
+            ),
+          const NavigationDestination(
             icon: Icon(Icons.attach_money_outlined),
             selectedIcon: Icon(Icons.attach_money),
             label: 'Financeiro',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
             label: 'Perfil',

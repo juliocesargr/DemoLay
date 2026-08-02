@@ -114,6 +114,9 @@ class ApiClient {
     String? cidade,
     String? estado,
     String? cidDemolay,
+    String? telefone,
+    String? profissao,
+    String? nivel,
   }) async {
     final response = await http.post(
       Uri.parse('$baseUrl/users'),
@@ -130,6 +133,9 @@ class ApiClient {
         'cidade': ?cidade,
         'estado': ?estado,
         'cid_demolay': ?cidDemolay,
+        'telefone': ?telefone,
+        'profissao': ?profissao,
+        'nivel': ?nivel,
       }),
     );
     return Usuario.fromJson(_decodeObject(response));
@@ -153,6 +159,7 @@ class ApiClient {
     String? cidDemolay,
     String? telefone,
     String? profissao,
+    String? nivel,
     String? status,
   }) async {
     final response = await http.patch(
@@ -177,6 +184,7 @@ class ApiClient {
         'cid_demolay': ?cidDemolay,
         'telefone': ?telefone,
         'profissao': ?profissao,
+        'nivel': ?nivel,
         'status': ?status,
       }),
     );

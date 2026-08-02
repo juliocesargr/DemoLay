@@ -61,11 +61,14 @@ class UsuarioOut(BaseModel):
     cid_demolay: str | None = None
     telefone: str | None = None
     profissao: str | None = None
+    # Grau iniciático (distinto de perfil_acesso, que é sobre permissões).
+    nivel: str = "iniciatico"
     status: str
     capitulo_id: UUID | None = None
 
 
 PERFIS_VALIDOS = ("admin", "mestre_conselheiro", "membro", "visitante")
+NIVEIS_VALIDOS = ("iniciatico", "demolay")
 
 
 class UsuarioIn(BaseModel):
@@ -82,6 +85,7 @@ class UsuarioIn(BaseModel):
     cid_demolay: str | None = None
     telefone: str | None = None
     profissao: str | None = None
+    nivel: str | None = None  # iniciatico | demolay — default do modelo se omitido
     foto_url: str | None = None
 
 
@@ -105,6 +109,7 @@ class UsuarioUpdate(BaseModel):
     cid_demolay: str | None = None
     telefone: str | None = None
     profissao: str | None = None
+    nivel: str | None = None
     foto_url: str | None = None
     status: str | None = None
 

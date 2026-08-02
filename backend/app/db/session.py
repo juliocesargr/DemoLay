@@ -97,6 +97,19 @@ def _run_light_migrations() -> None:
     _add_coluna_texto_se_faltando("usuarios", "cep")
     _add_coluna_texto_se_faltando("usuarios", "telefone")
     _add_coluna_texto_se_faltando("usuarios", "profissao")
+
+    if "usuarios" in tabelas:
+        colunas_usuario = {c["name"] for c in inspector.get_columns("usuarios")}
+        if "nivel" not in colunas_usuario:
+            with engine.begin() as conn:
+                if is_pg:
+                    conn.execute(text("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS nivel VARCHAR"))
+                else:
+                    conn.execute(text("ALTER TABLE usuarios ADD COLUMN nivel VARCHAR"))
+                # Contas que já existiam antes deste campo já são DeMolays
+                # de fato — só cadastros novos a partir de agora começam
+                # como "iniciatico" (ver app/routers/invites.py).
+                conn.execute(text("UPDATE usuarios SET nivel = 'demolay' WHERE nivel IS NULL"))
     _add_coluna_texto_se_faltando("materiais_estudo", "arquivo_url")
     _add_coluna_texto_se_faltando("materiais_estudo", "arquivo_nome")
     _add_coluna_texto_se_faltando("eventos", "cep")

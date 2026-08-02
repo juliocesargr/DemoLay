@@ -13,8 +13,23 @@ router = APIRouter()
 
 def _pode_gerenciar_estudos(current_user: Usuario) -> bool:
     """Conteúdo de estudos é curado — só Mestre Conselheiro ou admin
-    publicam/editam, mas qualquer membro autenticado pode ler."""
+    publicam/editam."""
     return current_user.perfil_acesso in ("admin", "mestre_conselheiro")
+
+
+def _pode_ver_estudos(current_user: Usuario) -> bool:
+    """A aba Estudos guarda conteúdo do Grau DeMolay (Nível 2) — quem ainda
+    é só Iniciático (Nível 1) não tem acesso. Quem gerencia o conteúdo
+    (admin/Mestre) sempre pode ver, independente do próprio nível."""
+    return _pode_gerenciar_estudos(current_user) or current_user.nivel == "demolay"
+
+
+def _exigir_acesso_estudos(current_user: Usuario) -> None:
+    if not _pode_ver_estudos(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Conteúdo reservado a quem já é DeMolay (Nível 2)",
+        )
 
 
 @router.get("/categorias", response_model=list[str])
@@ -29,6 +44,7 @@ def list_estudos(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    _exigir_acesso_estudos(current_user)
     query = db.query(MaterialEstudo)
     if categoria:
         query = query.filter(MaterialEstudo.categoria == categoria)
@@ -44,6 +60,7 @@ def get_estudo(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    _exigir_acesso_estudos(current_user)
     estudo = db.get(MaterialEstudo, estudo_id)
     if estudo is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Material não encontrado")

@@ -41,6 +41,11 @@ class Usuario(Base):
     cid_demolay = Column(String, nullable=True)
     telefone = Column(String, nullable=True)
     profissao = Column(String, nullable=True)
+    # Grau iniciático dentro da Ordem — distinto de `perfil_acesso` (que é
+    # sobre permissões no app). "iniciatico" = fez o Grau Iniciático mas
+    # ainda não o Grau DeMolay; "demolay" = já é DeMolay pleno. Usado para
+    # restringir conteúdo reservado (ex.: aba Estudos) a quem já é DeMolay.
+    nivel = Column(String, default="iniciatico")
     status = Column(String, default="Ativo")
     criado_em = Column(DateTime, default=datetime.utcnow)
 
