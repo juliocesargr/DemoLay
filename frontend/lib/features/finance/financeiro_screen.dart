@@ -1043,7 +1043,11 @@ class _MensalidadesTabState extends State<_MensalidadesTab> {
                           title: Text(
                             '${entry.descricao}${entry.isParcela ? ' • Parcela ${entry.parcelaNumero}/${entry.parcelaTotal}' : ''}',
                           ),
-                          subtitle: Text('Vencimento: ${formatter.format(entry.dataVencimento)}'),
+                          subtitle: Text(
+                            entry.usuario != null && entry.usuario!.id != AuthSession.instance.currentUser?.id
+                                ? 'Referente a: ${entry.usuario!.nome} • Vencimento: ${formatter.format(entry.dataVencimento)}'
+                                : 'Vencimento: ${formatter.format(entry.dataVencimento)}',
+                          ),
                           trailing: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.end,

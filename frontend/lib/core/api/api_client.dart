@@ -245,6 +245,8 @@ class ApiClient {
     String? cidade,
     String? estado,
     String? capituloId,
+    String tipoConta = 'membro',
+    List<String> dependentesIds = const [],
   }) async {
     final response = await http.post(
       Uri.parse('$baseUrl/invites/$inviteToken/register'),
@@ -258,6 +260,8 @@ class ApiClient {
         'cidade': ?cidade,
         'estado': ?estado,
         'capitulo_id': ?capituloId,
+        'tipo_conta': tipoConta,
+        'dependentes_ids': dependentesIds,
       }),
     );
     return Usuario.fromJson(_decodeObject(response));
@@ -268,6 +272,16 @@ class ApiClient {
   Future<List<CapituloOption>> getPublicChapters() async {
     final response = await http.get(Uri.parse('$baseUrl/invites/capitulos'));
     return _decodeList(response).map((e) => CapituloOption.fromJson(e)).toList();
+  }
+
+  /// Endpoint público: lista os Demolays ativos do capítulo escolhido, para
+  /// o seletor "vincular ao meu filho" de quem se cadastra como mãe/pai/
+  /// responsável.
+  Future<List<MembroConvite>> getInviteChapterMembers(String inviteToken, String capituloId) async {
+    final uri = Uri.parse('$baseUrl/invites/$inviteToken/membros')
+        .replace(queryParameters: {'capitulo_id': capituloId});
+    final response = await http.get(uri);
+    return _decodeList(response).map((e) => MembroConvite.fromJson(e)).toList();
   }
 
   Future<List<Capitulo>> listChapters(String token) async {

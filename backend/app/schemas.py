@@ -45,6 +45,17 @@ class CapituloLogoUpdate(BaseModel):
     logo_url: str
 
 
+class DependenteOut(BaseModel):
+    """Versão enxuta de um filho vinculado a uma conta de responsável —
+    só o essencial para exibir a lista, sem repetir todos os dados."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    nome: str
+    foto_url: str | None = None
+
+
 class UsuarioOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -63,12 +74,18 @@ class UsuarioOut(BaseModel):
     profissao: str | None = None
     # Grau iniciático (distinto de perfil_acesso, que é sobre permissões).
     nivel: str = "iniciatico"
+    # "membro" = o próprio Demolay; "responsavel" = conta de mãe/pai/
+    # responsável (ver `dependentes` abaixo). Controla quais abas o app
+    # libera para esta conta.
+    tipo_conta: str = "membro"
+    dependentes: list[DependenteOut] = []
     status: str
     capitulo_id: UUID | None = None
 
 
 PERFIS_VALIDOS = ("admin", "mestre_conselheiro", "membro", "visitante")
 NIVEIS_VALIDOS = ("iniciatico", "demolay")
+TIPOS_CONTA_VALIDOS = ("membro", "responsavel")
 
 
 class UsuarioIn(BaseModel):
@@ -86,6 +103,8 @@ class UsuarioIn(BaseModel):
     telefone: str | None = None
     profissao: str | None = None
     nivel: str | None = None  # iniciatico | demolay — default do modelo se omitido
+    tipo_conta: str | None = None  # membro | responsavel — default do modelo se omitido
+    dependentes_ids: list[UUID] | None = None  # só relevante se tipo_conta == "responsavel"
     foto_url: str | None = None
 
 
@@ -110,6 +129,8 @@ class UsuarioUpdate(BaseModel):
     telefone: str | None = None
     profissao: str | None = None
     nivel: str | None = None
+    tipo_conta: str | None = None
+    dependentes_ids: list[UUID] | None = None
     foto_url: str | None = None
     status: str | None = None
 
@@ -393,6 +414,21 @@ class ConviteRegisterIn(BaseModel):
     # Permite trocar o capítulo sugerido pelo convite por outro qualquer,
     # já que a tela de cadastro externo agora mostra um seletor.
     capitulo_id: UUID | None = None
+    # "membro" = a pessoa é o próprio Demolay; "responsavel" = é mãe/pai/
+    # responsável se cadastrando só para acompanhar o financeiro de um
+    # filho já cadastrado (precisa de `dependentes_ids` não vazio nesse caso).
+    tipo_conta: str = "membro"
+    dependentes_ids: list[UUID] = []
+
+
+class MembroConviteOut(BaseModel):
+    """Versão bem enxuta de um membro do capítulo, usada no seletor
+    'vincular ao meu filho' da tela pública de cadastro (endpoint sem
+    autenticação — por isso não expõe e-mail nem outros dados sensíveis)."""
+
+    id: UUID
+    nome: str
+    cid_demolay: str | None = None
 
 
 class AtaReuniaoOut(BaseModel):

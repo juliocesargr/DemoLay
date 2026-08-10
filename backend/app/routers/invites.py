@@ -7,7 +7,15 @@ from app.api_deps import require_admin
 from app.core.security import create_invite_token, decode_invite_token, hash_password
 from app.db.models import Capitulo, Notificacao, Usuario
 from app.db.session import get_db
-from app.schemas import CapituloPublicOut, ConviteInfoOut, ConviteOut, ConviteRegisterIn, UsuarioOut
+from app.schemas import (
+    TIPOS_CONTA_VALIDOS,
+    CapituloPublicOut,
+    ConviteInfoOut,
+    ConviteOut,
+    ConviteRegisterIn,
+    MembroConviteOut,
+    UsuarioOut,
+)
 
 router = APIRouter()
 
@@ -58,6 +66,28 @@ def get_invite_info(token: str, db: Session = Depends(get_db)):
     return ConviteInfoOut(capitulo_id=capitulo.id, capitulo_nome=capitulo.nome)
 
 
+@router.get("/{token}/membros", response_model=list[MembroConviteOut])
+def list_invite_chapter_members(token: str, capitulo_id: UUID, db: Session = Depends(get_db)):
+    """Endpoint público: lista os Demolays ativos do capítulo escolhido no
+    formulário de cadastro, para o seletor "vincular ao meu filho" de quem
+    está se cadastrando como mãe/pai/responsável. `token` só confirma que
+    veio de um convite válido; `capitulo_id` é o capítulo já escolhido no
+    formulário (pode ser diferente do sugerido pelo link)."""
+    if decode_invite_token(token) is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Convite inválido ou expirado")
+
+    return (
+        db.query(Usuario)
+        .filter(
+            Usuario.capitulo_id == capitulo_id,
+            Usuario.tipo_conta == "membro",
+            Usuario.status == "Ativo",
+        )
+        .order_by(Usuario.nome)
+        .all()
+    )
+
+
 def _notificar_admins_cadastro_pendente(db: Session, usuario: Usuario, capitulo: Capitulo) -> None:
     """Avisa os administradores (do capítulo escolhido, mais os admins sem
     capítulo fixo, que supervisionam todos) que há um cadastro novo
@@ -98,6 +128,30 @@ def register_via_invite(token: str, payload: ConviteRegisterIn, db: Session = De
     if capitulo is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Capítulo não encontrado")
 
+    if payload.tipo_conta not in TIPOS_CONTA_VALIDOS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"tipo_conta deve ser um de: {', '.join(TIPOS_CONTA_VALIDOS)}",
+        )
+
+    dependentes: list[Usuario] = []
+    if payload.tipo_conta == "responsavel":
+        if not payload.dependentes_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Selecione ao menos um Demolay para vincular como responsável",
+            )
+        dependentes = (
+            db.query(Usuario)
+            .filter(Usuario.id.in_(payload.dependentes_ids), Usuario.capitulo_id == capitulo.id)
+            .all()
+        )
+        if len(dependentes) != len(set(payload.dependentes_ids)):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Um ou mais Demolays selecionados são inválidos para este capítulo",
+            )
+
     email = payload.email.strip().lower()
     nickname = payload.nickname.strip().lower() if payload.nickname else None
 
@@ -121,6 +175,8 @@ def register_via_invite(token: str, payload: ConviteRegisterIn, db: Session = De
         cidade=payload.cidade,
         estado=payload.estado,
         status="Pendente",
+        tipo_conta=payload.tipo_conta,
+        dependentes=dependentes,
         # `nivel` não é definido aqui de propósito: cai no default do
         # modelo ("iniciatico") — quem se cadastra pelo convite ainda não
         # fez o Grau DeMolay; o admin/Mestre promove depois em Editar Usuário.

@@ -141,14 +141,31 @@ class _InviteFormState extends State<_InviteForm> {
       ? widget.capituloIdSugerido
       : (widget.capitulos.isNotEmpty ? widget.capitulos.first.id : null);
 
+  String _tipoConta = 'membro';
+  Future<List<MembroConvite>>? _membrosFuture;
+  final Set<String> _dependentesIds = {};
+
   bool _enviando = false;
   bool _enviado = false;
   String? _erro;
+
+  void _carregarMembros() {
+    final capituloId = _capituloId;
+    if (capituloId == null) return;
+    setState(() {
+      _membrosFuture = _api.getInviteChapterMembers(widget.inviteToken, capituloId);
+      _dependentesIds.clear();
+    });
+  }
 
   Future<void> _enviar() async {
     if (!_formKey.currentState!.validate()) return;
     if (_capituloId == null) {
       setState(() => _erro = 'Selecione um capítulo');
+      return;
+    }
+    if (_tipoConta == 'responsavel' && _dependentesIds.isEmpty) {
+      setState(() => _erro = 'Selecione ao menos um Demolay para vincular');
       return;
     }
 
@@ -168,6 +185,8 @@ class _InviteFormState extends State<_InviteForm> {
         cidade: _cidadeController.text.trim().isEmpty ? null : _cidadeController.text.trim(),
         estado: _estadoController.text.trim().isEmpty ? null : _estadoController.text.trim(),
         capituloId: _capituloId,
+        tipoConta: _tipoConta,
+        dependentesIds: _dependentesIds.toList(),
       );
       setState(() => _enviado = true);
     } on ApiException catch (e) {
@@ -234,9 +253,83 @@ class _InviteFormState extends State<_InviteForm> {
                 .map((c) => DropdownMenuItem(
                     value: c.id, child: Text('${c.nome} nº ${c.numero}', overflow: TextOverflow.ellipsis)))
                 .toList(),
-            onChanged: (v) => setState(() => _capituloId = v),
+            onChanged: (v) {
+              setState(() => _capituloId = v);
+              if (_tipoConta == 'responsavel') _carregarMembros();
+            },
             validator: (v) => v == null ? 'Selecione o capítulo' : null,
           ),
+          const SizedBox(height: 16),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'membro', label: Text('Sou Demolay'), icon: Icon(Icons.person)),
+              ButtonSegment(
+                  value: 'responsavel', label: Text('Sou mãe/responsável'), icon: Icon(Icons.family_restroom)),
+            ],
+            selected: {_tipoConta},
+            onSelectionChanged: (selecao) {
+              setState(() => _tipoConta = selecao.first);
+              if (_tipoConta == 'responsavel' && _membrosFuture == null) _carregarMembros();
+            },
+          ),
+          if (_tipoConta == 'responsavel') ...[
+            const SizedBox(height: 12),
+            Text(
+              'Selecione o(s) Demolay(s) já cadastrado(s) que você representa. '
+              'O filho precisa se cadastrar primeiro.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            Container(
+              constraints: const BoxConstraints(maxHeight: 220),
+              decoration: BoxDecoration(
+                border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: FutureBuilder<List<MembroConvite>>(
+                future: _membrosFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  if (snapshot.hasError) {
+                    return const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('Não foi possível carregar os Demolays deste capítulo.'),
+                    );
+                  }
+                  final membros = snapshot.data ?? [];
+                  if (membros.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('Nenhum Demolay cadastrado neste capítulo ainda.'),
+                    );
+                  }
+                  return ListView(
+                    shrinkWrap: true,
+                    children: membros.map((m) {
+                      return CheckboxListTile(
+                        dense: true,
+                        title: Text(m.nome),
+                        subtitle: m.cidDemolay != null ? Text(m.cidDemolay!) : null,
+                        value: _dependentesIds.contains(m.id),
+                        onChanged: (v) => setState(() {
+                          if (v == true) {
+                            _dependentesIds.add(m.id);
+                          } else {
+                            _dependentesIds.remove(m.id);
+                          }
+                        }),
+                      );
+                    }).toList(),
+                  );
+                },
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           if (_erro != null) ...[
             Container(

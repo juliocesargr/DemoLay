@@ -35,15 +35,23 @@ class _HomeScreenState extends State<HomeScreen> {
         usuario.isDemolay;
   }
 
-  late final List<Widget> _screens = [
-    const FeedScreen(),
-    const ChapterScreen(),
-    const EventsScreen(),
-    const NetworkScreen(),
-    if (_podeVerEstudos) const EstudosScreen(),
-    const FinanceiroScreen(),
-    const PerfilScreen(),
-  ];
+  /// Contas de mãe/pai/responsável (cadastradas só para acompanhar o
+  /// financeiro de um filho vinculado) não são elas mesmas Demolays — só
+  /// enxergam Conecta (Rolê) e Financeiro; o resto (Capítulo, Agenda,
+  /// Network, Estudos, Perfil) fica fora de alcance.
+  bool get _isResponsavel => AuthSession.instance.currentUser?.isResponsavel ?? false;
+
+  late final List<Widget> _screens = _isResponsavel
+      ? [const FeedScreen(), const FinanceiroScreen()]
+      : [
+          const FeedScreen(),
+          const ChapterScreen(),
+          const EventsScreen(),
+          const NetworkScreen(),
+          if (_podeVerEstudos) const EstudosScreen(),
+          const FinanceiroScreen(),
+          const PerfilScreen(),
+        ];
 
   @override
   void initState() {
@@ -103,44 +111,57 @@ class _HomeScreenState extends State<HomeScreen> {
             _selectedIndex = index;
           });
         },
-        destinations: <NavigationDestination>[
-          const NavigationDestination(
-            icon: Icon(Icons.groups_outlined),
-            selectedIcon: Icon(Icons.groups),
-            label: 'Conecta',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.shield_outlined),
-            selectedIcon: Icon(Icons.shield),
-            label: 'Capítulo',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.calendar_today_outlined),
-            selectedIcon: Icon(Icons.calendar_today),
-            label: 'Agenda',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.handshake_outlined),
-            selectedIcon: Icon(Icons.handshake),
-            label: 'Network',
-          ),
-          if (_podeVerEstudos)
-            const NavigationDestination(
-              icon: Icon(Icons.menu_book_outlined),
-              selectedIcon: Icon(Icons.menu_book),
-              label: 'Estudos',
-            ),
-          const NavigationDestination(
-            icon: Icon(Icons.attach_money_outlined),
-            selectedIcon: Icon(Icons.attach_money),
-            label: 'Financeiro',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Perfil',
-          ),
-        ],
+        destinations: _isResponsavel
+            ? const <NavigationDestination>[
+                NavigationDestination(
+                  icon: Icon(Icons.groups_outlined),
+                  selectedIcon: Icon(Icons.groups),
+                  label: 'Conecta',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.attach_money_outlined),
+                  selectedIcon: Icon(Icons.attach_money),
+                  label: 'Financeiro',
+                ),
+              ]
+            : <NavigationDestination>[
+                const NavigationDestination(
+                  icon: Icon(Icons.groups_outlined),
+                  selectedIcon: Icon(Icons.groups),
+                  label: 'Conecta',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.shield_outlined),
+                  selectedIcon: Icon(Icons.shield),
+                  label: 'Capítulo',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.calendar_today_outlined),
+                  selectedIcon: Icon(Icons.calendar_today),
+                  label: 'Agenda',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.handshake_outlined),
+                  selectedIcon: Icon(Icons.handshake),
+                  label: 'Network',
+                ),
+                if (_podeVerEstudos)
+                  const NavigationDestination(
+                    icon: Icon(Icons.menu_book_outlined),
+                    selectedIcon: Icon(Icons.menu_book),
+                    label: 'Estudos',
+                  ),
+                const NavigationDestination(
+                  icon: Icon(Icons.attach_money_outlined),
+                  selectedIcon: Icon(Icons.attach_money),
+                  label: 'Financeiro',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.person_outline),
+                  selectedIcon: Icon(Icons.person),
+                  label: 'Perfil',
+                ),
+              ],
       ),
     );
   }

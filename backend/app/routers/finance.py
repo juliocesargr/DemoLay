@@ -403,10 +403,13 @@ def list_my_entries(
     current_user: Usuario = Depends(get_current_user),
 ):
     """Lançamentos (mensalidades/parcelas) vinculados ao próprio usuário
-    logado — acessível a qualquer membro, sem passar por `_require_admin`."""
+    logado — acessível a qualquer membro, sem passar por `_require_admin`.
+    Se o usuário for uma conta de responsável (mãe/pai), também traz os
+    lançamentos dos filhos vinculados, para ela acompanhar/pagar por eles."""
+    ids = [current_user.id] + [d.id for d in current_user.dependentes]
     return (
         db.query(LancamentoFinanceiro)
-        .filter(LancamentoFinanceiro.usuario_id == current_user.id)
+        .filter(LancamentoFinanceiro.usuario_id.in_(ids))
         .order_by(LancamentoFinanceiro.data_vencimento.desc())
         .all()
     )
@@ -414,16 +417,19 @@ def list_my_entries(
 
 def _e_mensalidade_pessoal(entry: LancamentoFinanceiro) -> bool:
     """Receita vinculada a um usuário específico (ex.: mensalidade) — é a
-    única categoria de lançamento em que o próprio Demolay participa do
-    fluxo, anexando comprovante para aprovação do Mestre/Admin."""
+    única categoria de lançamento em que o próprio Demolay (ou seu
+    responsável) participa do fluxo, anexando comprovante para aprovação
+    do Mestre/Admin."""
     return entry.tipo == "receita" and entry.usuario_id is not None
 
 
 def _pode_anexar_comprovante(current_user: Usuario, entry: LancamentoFinanceiro) -> bool:
     if _e_mensalidade_pessoal(entry):
-        return current_user.id == entry.usuario_id or current_user.perfil_acesso in (
-            "admin",
-            "mestre_conselheiro",
+        dependentes_ids = {d.id for d in current_user.dependentes}
+        return (
+            current_user.id == entry.usuario_id
+            or entry.usuario_id in dependentes_ids
+            or current_user.perfil_acesso in ("admin", "mestre_conselheiro")
         )
     # Despesas (e receitas não vinculadas a um membro) só o admin anexa.
     return current_user.perfil_acesso == "admin"

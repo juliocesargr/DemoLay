@@ -97,6 +97,7 @@ def _run_light_migrations() -> None:
     _add_coluna_texto_se_faltando("usuarios", "cep")
     _add_coluna_texto_se_faltando("usuarios", "telefone")
     _add_coluna_texto_se_faltando("usuarios", "profissao")
+    _add_coluna_texto_se_faltando("usuarios", "tipo_conta")
 
     if "usuarios" in tabelas:
         colunas_usuario = {c["name"] for c in inspector.get_columns("usuarios")}
@@ -110,6 +111,8 @@ def _run_light_migrations() -> None:
                 # de fato — só cadastros novos a partir de agora começam
                 # como "iniciatico" (ver app/routers/invites.py).
                 conn.execute(text("UPDATE usuarios SET nivel = 'demolay' WHERE nivel IS NULL"))
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE usuarios SET tipo_conta = 'membro' WHERE tipo_conta IS NULL"))
     _add_coluna_texto_se_faltando("materiais_estudo", "arquivo_url")
     _add_coluna_texto_se_faltando("materiais_estudo", "arquivo_nome")
     _add_coluna_texto_se_faltando("eventos", "cep")

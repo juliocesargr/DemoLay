@@ -28,6 +28,23 @@ String nivelLabel(String nivel) {
   }
 }
 
+/// Versão enxuta de um filho vinculado a uma conta de responsável.
+class Dependente {
+  final String id;
+  final String nome;
+  final String? fotoUrl;
+
+  Dependente({required this.id, required this.nome, this.fotoUrl});
+
+  factory Dependente.fromJson(Map<String, dynamic> json) {
+    return Dependente(
+      id: json['id'] as String,
+      nome: json['nome'] as String,
+      fotoUrl: json['foto_url'] as String?,
+    );
+  }
+}
+
 class Usuario {
   final String id;
   final String nome;
@@ -45,6 +62,12 @@ class Usuario {
   // Grau iniciático — distinto de perfilAcesso (que é sobre permissões no
   // app). 'iniciatico' | 'demolay'.
   final String nivel;
+  // 'membro' = o próprio Demolay; 'responsavel' = conta de mãe/pai/
+  // responsável, cadastrada só para acompanhar/pagar o financeiro de um
+  // ou mais filhos vinculados (ver `dependentes`) — não é ela mesma uma
+  // Demolay, então o app libera só Financeiro + Rolê para ela.
+  final String tipoConta;
+  final List<Dependente> dependentes;
   final String status;
   final String? capituloId;
 
@@ -63,12 +86,15 @@ class Usuario {
     this.telefone,
     this.profissao,
     this.nivel = 'iniciatico',
+    this.tipoConta = 'membro',
+    this.dependentes = const [],
     required this.status,
     this.capituloId,
   });
 
   String get tipoContaDescricao => tipoContaLabel(perfilAcesso);
   bool get isDemolay => nivel == 'demolay';
+  bool get isResponsavel => tipoConta == 'responsavel';
 
   factory Usuario.fromJson(Map<String, dynamic> json) {
     return Usuario(
@@ -86,6 +112,10 @@ class Usuario {
       telefone: json['telefone'] as String?,
       profissao: json['profissao'] as String?,
       nivel: json['nivel'] as String? ?? 'iniciatico',
+      tipoConta: json['tipo_conta'] as String? ?? 'membro',
+      dependentes: (json['dependentes'] as List<dynamic>? ?? [])
+          .map((e) => Dependente.fromJson(e as Map<String, dynamic>))
+          .toList(),
       status: json['status'] as String,
       capituloId: json['capitulo_id'] as String?,
     );
@@ -599,6 +629,24 @@ class ConviteInfo {
     return ConviteInfo(
       capituloId: json['capitulo_id'] as String,
       capituloNome: json['capitulo_nome'] as String,
+    );
+  }
+}
+
+/// Um Demolay do capítulo, para o seletor "vincular ao meu filho" de quem
+/// se cadastra como mãe/pai/responsável (endpoint público do convite).
+class MembroConvite {
+  final String id;
+  final String nome;
+  final String? cidDemolay;
+
+  MembroConvite({required this.id, required this.nome, this.cidDemolay});
+
+  factory MembroConvite.fromJson(Map<String, dynamic> json) {
+    return MembroConvite(
+      id: json['id'] as String,
+      nome: json['nome'] as String,
+      cidDemolay: json['cid_demolay'] as String?,
     );
   }
 }

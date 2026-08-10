@@ -1,10 +1,22 @@
-from sqlalchemy import Column, String, Integer, Text, Boolean, ForeignKey, DateTime, Date, Time, Float
+from sqlalchemy import Column, String, Integer, Text, Boolean, ForeignKey, DateTime, Date, Time, Float, Table
 from sqlalchemy.orm import declarative_base, relationship
 from sqlalchemy.dialects.postgresql import UUID
 import uuid
 from datetime import datetime
 
 Base = declarative_base()
+
+# Vínculo mãe/responsável -> filho(s) DeMolay, para a conta de responsável
+# conseguir ver/pagar mensalidades em nome de quem ela representa. Tabela de
+# associação simples (N-para-N: um responsável pode ter vários filhos no
+# capítulo; em tese um filho também poderia ter mais de um responsável).
+responsaveis_dependentes = Table(
+    "responsaveis_dependentes",
+    Base.metadata,
+    Column("responsavel_id", UUID(as_uuid=True), ForeignKey("usuarios.id"), primary_key=True),
+    Column("dependente_id", UUID(as_uuid=True), ForeignKey("usuarios.id"), primary_key=True),
+)
+
 
 class Capitulo(Base):
     __tablename__ = "capitulos"
@@ -46,6 +58,11 @@ class Usuario(Base):
     # ainda não o Grau DeMolay; "demolay" = já é DeMolay pleno. Usado para
     # restringir conteúdo reservado (ex.: aba Estudos) a quem já é DeMolay.
     nivel = Column(String, default="iniciatico")
+    # "membro" = o próprio Demolay; "responsavel" = conta de mãe/pai/
+    # responsável, cadastrada só para acompanhar/pagar o financeiro de um
+    # ou mais filhos vinculados (ver `dependentes` abaixo) — não é ela
+    # mesma uma Demolay, então o app libera só Financeiro + Rolê para ela.
+    tipo_conta = Column(String, default="membro")
     status = Column(String, default="Ativo")
     criado_em = Column(DateTime, default=datetime.utcnow)
 
@@ -53,6 +70,13 @@ class Usuario(Base):
     presencas = relationship("Presenca", back_populates="usuario")
     mensalidades = relationship("Mensalidade", back_populates="usuario")
     posts = relationship("SocialPost", back_populates="autor")
+    dependentes = relationship(
+        "Usuario",
+        secondary=responsaveis_dependentes,
+        primaryjoin=id == responsaveis_dependentes.c.responsavel_id,
+        secondaryjoin=id == responsaveis_dependentes.c.dependente_id,
+        backref="responsaveis",
+    )
 
 class Evento(Base):
     __tablename__ = "eventos"
