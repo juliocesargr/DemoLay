@@ -17,6 +17,7 @@ Variáveis de ambiente:
   WHISPER_DEVICE     - default cpu      (use "cuda" se tiver GPU)
   WHISPER_COMPUTE    - default int8     (use "float16" em GPU)
 """
+import asyncio
 import json
 import os
 import tempfile
@@ -41,6 +42,11 @@ WHISPER_COMPUTE = os.getenv("WHISPER_COMPUTE", "int8")
 # Limite de caracteres da transcrição enviada ao LLM, para não estourar o
 # contexto em reuniões muito longas.
 MAX_TRANSCRICAO_CHARS = 24000
+
+# Retry só da chamada à Groq (não do pipeline inteiro) quando ela responde
+# 429 (limite de requisições/tokens do tier gratuito) ou 5xx transitório.
+GROQ_MAX_TENTATIVAS = 4
+GROQ_ESPERA_PADRAO_SEGUNDOS = 15.0
 
 app = FastAPI(title="Conecta DeMolay - AI Worker de Atas")
 
@@ -121,6 +127,37 @@ def _transcrever(caminho: str, model_size: str) -> str:
     return " ".join(seg.text.strip() for seg in segments).strip()
 
 
+def _tempo_de_espera(resp: httpx.Response, tentativa: int) -> float:
+    retry_after = resp.headers.get("retry-after")
+    if retry_after:
+        try:
+            return max(float(retry_after), 1.0)
+        except ValueError:
+            pass
+    # Sem header: backoff exponencial (15s, 30s, 60s, ...) a partir do padrão.
+    return GROQ_ESPERA_PADRAO_SEGUNDOS * (2 ** tentativa)
+
+
+async def _chamar_groq_com_retry(body: dict, headers: dict) -> httpx.Response:
+    ultima_resp: httpx.Response | None = None
+    async with httpx.AsyncClient(timeout=60 * 5) as client:
+        for tentativa in range(GROQ_MAX_TENTATIVAS):
+            resp = await client.post(GROQ_URL, json=body, headers=headers)
+            if resp.status_code == 200:
+                return resp
+            ultima_resp = resp
+            # Só vale a pena tentar de novo em 429 (limite de taxa) ou 5xx
+            # transitório da própria Groq; outros erros (ex.: 400) não se
+            # resolvem repetindo a mesma requisição.
+            pode_repetir = resp.status_code == 429 or resp.status_code >= 500
+            if not pode_repetir or tentativa == GROQ_MAX_TENTATIVAS - 1:
+                break
+            await asyncio.sleep(_tempo_de_espera(resp, tentativa))
+
+    detalhe = ultima_resp.text[:500] if ultima_resp is not None else "sem resposta"
+    raise HTTPException(status_code=502, detail=f"Groq retornou erro: {detalhe}")
+
+
 async def _gerar_artefatos(transcricao: str, groq_model: str) -> dict:
     if not GROQ_API_KEY:
         raise HTTPException(status_code=500, detail="GROQ_API_KEY não configurada no worker")
@@ -139,10 +176,7 @@ async def _gerar_artefatos(transcricao: str, groq_model: str) -> dict:
         "temperature": 0.2,
     }
     headers = {"Authorization": f"Bearer {GROQ_API_KEY}"}
-    async with httpx.AsyncClient(timeout=60 * 5) as client:
-        resp = await client.post(GROQ_URL, json=body, headers=headers)
-    if resp.status_code != 200:
-        raise HTTPException(status_code=502, detail=f"Groq retornou erro: {resp.text[:500]}")
+    resp = await _chamar_groq_com_retry(body, headers)
 
     conteudo = resp.json()["choices"][0]["message"]["content"]
     try:
